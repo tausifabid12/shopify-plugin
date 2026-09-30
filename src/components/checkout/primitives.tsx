@@ -106,6 +106,13 @@ export function CkHeading({
 
 // ─── Fields ───────────────────────────────────────────────────────────────────
 
+/**
+ * A floating-label field (styles in globals.css, `.ck-float`).
+ *
+ * Optional fields say "(optional)" rather than required ones wearing a red
+ * asterisk: most checkout fields are required, so marking the exceptions is
+ * both quieter and what shoppers actually need to know.
+ */
 export function CkField({
   label,
   required,
@@ -113,6 +120,8 @@ export function CkField({
   htmlFor,
   children,
   className,
+  prefix,
+  lifted,
 }: {
   label: string
   required?: boolean
@@ -120,22 +129,38 @@ export function CkField({
   htmlFor?: string
   children: React.ReactNode
   className?: string
+  /** Fixed text inside the control's left edge, e.g. "+91". */
+  prefix?: string
+  /** Keep the label raised — for selects, which always show a value. */
+  lifted?: boolean
 }) {
   return (
-    <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
-      <label
-        htmlFor={htmlFor}
-        className="text-[13px] font-medium"
-        style={{ color: "var(--ck-text)" }}
+    <div className={cn("flex min-w-0 flex-col gap-1", className)}>
+      <div
+        className="ck-float"
+        data-prefix={prefix ? "" : undefined}
+        data-lifted={lifted ? "" : undefined}
+        data-invalid={error ? "" : undefined}
       >
-        {label}
-        {required ? (
-          <span aria-hidden className="ml-0.5" style={{ color: ERROR }}>
-            *
+        {prefix && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 left-0 z-1 flex w-12 items-center justify-center text-[15px] font-medium"
+            style={{ color: "var(--ck-text)" }}
+          >
+            {prefix}
+            <span
+              className="absolute inset-y-2.5 right-0 w-px"
+              style={{ background: "var(--ck-border)" }}
+            />
           </span>
-        ) : null}
-      </label>
-      {children}
+        )}
+        {children}
+        <label htmlFor={htmlFor} className="ck-float__label">
+          {label}
+          {required === false && <span className="font-normal opacity-80"> (optional)</span>}
+        </label>
+      </div>
       {error && <CkFieldError>{error}</CkFieldError>}
     </div>
   )
@@ -164,7 +189,7 @@ const controlClasses = (invalid?: boolean) =>
     "w-full border px-3.5 text-[15px] outline-none",
     "transition-[border-color,box-shadow,background-color] duration-150",
     "bg-(--ck-surface) text-(--ck-text)",
-    "placeholder:text-(--ck-muted) placeholder:opacity-70",
+    "placeholder:text-(--ck-muted)",
     "disabled:cursor-not-allowed disabled:opacity-60",
     invalid
       ? "border-[#d72c0d] focus:ring-4 focus:ring-[#d72c0d]/15"
@@ -176,7 +201,9 @@ const controlClasses = (invalid?: boolean) =>
   )
 
 const controlStyle: React.CSSProperties = {
-  height: "var(--ck-control-height, 2.75rem)",
+  // Taller inside a floating field (it sets --ck-field-height) to make room
+  // for the lifted label; plain height everywhere else.
+  height: "var(--ck-field-height, var(--ck-control-height, 2.75rem))",
   borderRadius: "var(--ck-radius-sm)",
   fontFamily: "var(--ck-font)",
 }
@@ -184,13 +211,16 @@ const controlStyle: React.CSSProperties = {
 export const CkInput = React.forwardRef<
   HTMLInputElement,
   React.InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }
->(function CkInput({ className, invalid, style, ...props }, ref) {
+>(function CkInput({ className, invalid, style, placeholder, ...props }, ref) {
   return (
     <input
       ref={ref}
       className={cn(controlClasses(invalid), className)}
       style={{ ...controlStyle, ...style }}
       aria-invalid={invalid || undefined}
+      // Never empty: `:placeholder-shown` — which lowers a floating label —
+      // only matches when there is placeholder text to show.
+      placeholder={placeholder || " "}
       {...props}
     />
   )
@@ -380,42 +410,26 @@ export function CkRadioRow({
           ? "border-(--ck-primary) bg-(--ck-primary-wash) shadow-[inset_0_0_0_1px_var(--ck-primary)]"
           : cn(
               "border-(--ck-border) bg-(--ck-surface)",
-              "enabled:hover:border-(--ck-primary-edge)",
-              "enabled:hover:bg-[color-mix(in_srgb,var(--ck-primary)_3%,var(--ck-surface))]"
+              "enabled:hover:border-[color-mix(in_srgb,var(--ck-text)_28%,var(--ck-border))]"
             )
       )}
       style={{
-        minHeight: "calc(var(--ck-control-height, 2.75rem) + 0.5rem)",
-        paddingTop: "0.8rem",
-        paddingBottom: "0.8rem",
+        minHeight: "3.5rem",
+        paddingTop: "0.75rem",
+        paddingBottom: "0.75rem",
         borderRadius: "var(--ck-radius-sm)",
       }}
     >
-      <span
-        aria-hidden
-        className="flex size-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors duration-150"
-        style={{
-          borderColor: selected ? "var(--ck-primary)" : "var(--ck-border)",
-          background: "var(--ck-surface)",
-        }}
-      >
-        <span
-          className="size-2.5 rounded-full transition-transform duration-150"
-          style={{
-            background: "var(--ck-primary)",
-            transform: selected ? "scale(1)" : "scale(0)",
-          }}
-        />
-      </span>
-
       {icon && (
         <span
           aria-hidden
-          className="flex size-9 shrink-0 items-center justify-center transition-colors duration-150"
+          className="flex size-10 shrink-0 items-center justify-center transition-colors duration-150"
           style={{
             borderRadius: "var(--ck-radius-sm)",
-            background: selected ? "var(--ck-surface)" : "var(--ck-primary-wash)",
-            color: "var(--ck-primary)",
+            background: selected
+              ? "var(--ck-surface)"
+              : "color-mix(in srgb, var(--ck-text) 5%, var(--ck-surface))",
+            color: selected ? "var(--ck-primary)" : "var(--ck-text)",
           }}
         >
           {icon}
@@ -438,6 +452,25 @@ export function CkRadioRow({
       </span>
 
       {trailing && <span className="shrink-0">{trailing}</span>}
+
+      {/* On the right, where the thumb is — and so every row's text starts at
+          the same edge whether or not it has an icon. */}
+      <span
+        aria-hidden
+        className="flex size-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors duration-150"
+        style={{
+          borderColor: selected ? "var(--ck-primary)" : "var(--ck-border)",
+          background: selected ? "var(--ck-primary)" : "var(--ck-surface)",
+          color: "var(--ck-button-text)",
+        }}
+      >
+        <span
+          className="transition-transform duration-150"
+          style={{ transform: selected ? "scale(1)" : "scale(0)" }}
+        >
+          <CkCheckIcon size={11} />
+        </span>
+      </span>
     </button>
   )
 }

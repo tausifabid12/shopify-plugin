@@ -87,8 +87,11 @@ export function PaymentSection({
                 <CkBadge tone="success">Save {formatMoney(saving, currency)}</CkBadge>
               ) : undefined
             }
+            // Only the rows that cost more carry a price: repeating the same
+            // total on every prepaid row is noise that hides the one number
+            // that differs.
             trailing={
-              hasVariation ? (
+              hasVariation && method.total > cheapest ? (
                 <span
                   className="text-[14.5px] font-semibold tabular-nums"
                   style={{ color: "var(--ck-text)" }}

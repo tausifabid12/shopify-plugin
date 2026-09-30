@@ -41,7 +41,7 @@ export function AddressSection({
   const selectedRegion = resolveRegion(value.provinceCode || value.province)
 
   return (
-    <div className="grid gap-4 @min-[640px]:grid-cols-2">
+    <div className="grid grid-cols-2 gap-3">
       {show("firstName") && (
         <CkField
           label={fieldLabel(config, "firstName", "First name")}
@@ -88,7 +88,7 @@ export function AddressSection({
           required={required("address1")}
           error={errors?.address1}
           htmlFor="ck-address1"
-          className="@min-[640px]:col-span-2"
+          className="col-span-2"
         >
           <CkInput
             id="ck-address1"
@@ -105,11 +105,11 @@ export function AddressSection({
 
       {show("address2") && (
         <CkField
-          label={fieldLabel(config, "address2", "Apartment, landmark (optional)")}
+          label={fieldLabel(config, "address2", "Apartment, landmark")}
           required={required("address2")}
           error={errors?.address2}
           htmlFor="ck-address2"
-          className="@min-[640px]:col-span-2"
+          className="col-span-2"
         >
           <CkInput
             id="ck-address2"
@@ -174,7 +174,8 @@ export function AddressSection({
           required={required("province")}
           error={errors?.province}
           htmlFor="ck-province"
-          className={show("country") ? undefined : "@min-[640px]:col-span-2"}
+          lifted
+          className={show("country") ? undefined : "col-span-2"}
         >
           <CkSelect
             id="ck-province"
@@ -205,6 +206,7 @@ export function AddressSection({
           label={fieldLabel(config, "country", "Country")}
           required={required("country")}
           htmlFor="ck-country"
+          lifted
         >
           <CkSelect
             id="ck-country"

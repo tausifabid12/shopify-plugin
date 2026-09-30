@@ -196,3 +196,80 @@
     background-color: rgb(255 255 255 / 0.34);
   }
 }
+/* ── Checkout: floating-label fields ────────────────────────────────────────
+   The label sits inside the control like a placeholder, then lifts to the top
+   edge once the field is focused or filled — so labels never disappear while
+   typing (the problem with placeholder-only fields), and the form stays half
+   the height of labels-above. Colours come from the checkout's --ck-* tokens.
+
+   Driven by :focus-within and :placeholder-shown, which is why every floating
+   input carries a placeholder (a single space when the merchant set none).
+   Selects are always "filled", so their label is always lifted.
+
+   Deliberately unlayered: these must beat the controls' utility classes
+   (padding, placeholder opacity), and unlayered CSS outranks every layer. */
+  .ck-float {
+    position: relative;
+    --ck-field-height: max(3.25rem, calc(var(--ck-control-height, 2.75rem) + 0.5rem));
+  }
+
+  .ck-float__label {
+    position: absolute;
+    left: calc(0.875rem + 1px);
+    top: 50%;
+    z-index: 1;
+    max-width: calc(100% - 2.5rem);
+    overflow: hidden;
+    transform: translateY(-50%);
+    font-size: 15px;
+    line-height: 1.2;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--ck-muted);
+    pointer-events: none;
+    transition:
+      top 0.15s ease,
+      transform 0.15s ease,
+      font-size 0.15s ease,
+      color 0.15s ease;
+  }
+
+  .ck-float[data-prefix] .ck-float__label {
+    left: calc(3.5rem + 1px);
+  }
+
+  .ck-float:focus-within .ck-float__label,
+  .ck-float:has(input:not(:placeholder-shown)) .ck-float__label,
+  .ck-float[data-lifted] .ck-float__label {
+    top: 0.5rem;
+    transform: none;
+    font-size: 11.5px;
+    font-weight: 500;
+  }
+
+  .ck-float:focus-within .ck-float__label {
+    color: var(--ck-primary);
+  }
+
+  .ck-float[data-invalid] .ck-float__label {
+    color: #d72c0d;
+  }
+
+  .ck-float input,
+  .ck-float select {
+    padding-top: 1.2rem;
+    padding-bottom: 0.15rem;
+  }
+
+  .ck-float[data-prefix] input {
+    padding-left: 3.5rem;
+  }
+
+  .ck-float input::placeholder {
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+
+  .ck-float input:focus::placeholder {
+    opacity: 0.5;
+  }

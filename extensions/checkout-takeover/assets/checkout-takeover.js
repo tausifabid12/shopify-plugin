@@ -142,7 +142,7 @@
     "@media (min-width:640px){" +
     ".pinggo-ck{align-items:center;padding:24px}" +
     ".pinggo-ck.is-open{-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}" +
-    ".pinggo-ck__panel{max-width:560px;height:min(90vh,880px);border-radius:20px;opacity:0;" +
+    ".pinggo-ck__panel{max-width:480px;height:min(90vh,860px);border-radius:20px;opacity:0;" +
     "box-shadow:0 32px 90px rgba(0,0,0,.32),0 0 0 1px rgba(0,0,0,.05);" +
     "transform:translateY(18px) scale(.97);" +
     "transition:transform .32s cubic-bezier(.2,.8,.2,1),opacity .22s ease}" +
@@ -186,9 +186,15 @@
     );
   }
 
+  /** A step card: numbered header, then `rows` fields and a button if open. */
   function skeletonCard(rows) {
-    var html = '<div class="pinggo-ck__card">' + bone("38%", 16);
-    for (var i = 0; i < rows; i++) html += bone("100%", 44, "border-radius:10px");
+    var html =
+      '<div class="pinggo-ck__card"><div style="display:flex;align-items:center;gap:12px">' +
+      bone("28px", 28, "border-radius:999px;flex:none") +
+      bone("42%", 15) +
+      "</div>";
+    for (var i = 0; i < rows; i++) html += bone("100%", 52, "border-radius:10px");
+    if (rows) html += bone("100%", 52, "border-radius:10px;opacity:.7");
     return html + "</div>";
   }
 
@@ -225,9 +231,17 @@
       '<circle cx="12" cy="12" r="9" stroke="#d6d7db" stroke-width="3"/>' +
       '<path d="M21 12a9 9 0 0 0-9-9" stroke="#1f2124" stroke-width="3" stroke-linecap="round"/></svg>' +
       "<span>Preparing your secure checkout…</span></div>" +
-      skeletonCard(1) +
+      '<div class="pinggo-ck__card" style="flex-direction:row;align-items:center;gap:12px;padding:12px 16px">' +
+      bone("40px", 40, "flex:none") +
+      '<div style="flex:1;display:flex;flex-direction:column;gap:6px">' +
+      bone("45%", 13) +
+      bone("25%", 10) +
+      "</div>" +
+      bone("64px", 18) +
+      "</div>" +
       skeletonCard(2) +
-      skeletonCard(2) +
+      skeletonCard(0) +
+      skeletonCard(0) +
       "</div>";
 
     panel.appendChild(skel);

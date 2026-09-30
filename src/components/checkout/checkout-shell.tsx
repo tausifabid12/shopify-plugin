@@ -369,10 +369,13 @@ export function CheckoutShell({ initial }: { initial: CheckoutBootstrap }) {
 
   // ── Validation ──────────────────────────────────────────────────────────────
 
-  const validate = React.useCallback((): boolean => {
+  // Split per step so "Continue" checks only the step being left: a shopper on
+  // the contact step shouldn't see address errors for fields they haven't
+  // reached. `validate` runs both before paying.
+
+  const validateContact = React.useCallback((): boolean => {
     const fields = config.fields
     const nextContact: ContactErrors = {}
-    const nextAddress: AddressErrors = {}
 
     const phone = contact.phone ? normalizePhone(contact.phone) : ""
     if (isFieldVisible(fields, "phone")) {
@@ -391,6 +394,14 @@ export function CheckoutShell({ initial }: { initial: CheckoutBootstrap }) {
         nextContact.email = "Enter a valid email"
       }
     }
+
+    setContactErrors(nextContact)
+    return Object.keys(nextContact).length === 0
+  }, [config.fields, contact])
+
+  const validateAddress = React.useCallback((): boolean => {
+    const fields = config.fields
+    const nextAddress: AddressErrors = {}
 
     const requiredAddress: CheckoutFieldKey[] = [
       "firstName",
@@ -417,13 +428,39 @@ export function CheckoutShell({ initial }: { initial: CheckoutBootstrap }) {
       nextAddress.zip = "Enter a valid 6-digit PIN code"
     }
 
-    setContactErrors(nextContact)
     setAddressErrors(nextAddress)
+    return Object.keys(nextAddress).length === 0
+  }, [config.fields, address])
 
-    return (
-      Object.keys(nextContact).length === 0 && Object.keys(nextAddress).length === 0
-    )
-  }, [config.fields, contact, address])
+  const validate = React.useCallback((): boolean => {
+    // Both run, so every bad field is marked at once.
+    const contactOk = validateContact()
+    const addressOk = validateAddress()
+    return contactOk && addressOk
+  }, [validateContact, validateAddress])
+
+  /**
+   * "Continue" on a step: validate it, then save it in the background.
+   *
+   * The save isn't awaited — the next step opens instantly, and the address
+   * save's tax/shipping quote shows as "Checking delivery options…" inside the
+   * payment step rather than as a frozen button.
+   */
+  const handleContinue = React.useCallback(
+    (step: "contact" | "address"): boolean => {
+      setError(null)
+      if (step === "contact") {
+        if (!validateContact()) return false
+        void persistContact()
+        void checkRecognition(contact.phone)
+        return true
+      }
+      if (!validateAddress()) return false
+      void persistAddress()
+      return true
+    },
+    [validateContact, validateAddress, persistContact, persistAddress, checkRecognition, contact.phone]
+  )
 
   // ── Post-payment wait ───────────────────────────────────────────────────────
 
@@ -628,6 +665,7 @@ export function CheckoutShell({ initial }: { initial: CheckoutBootstrap }) {
           setError(null)
         }}
         onAddressBlur={persistAddress}
+        onContinue={handleContinue}
         onSelectMethod={handleSelectMethod}
         onSelectShippingRate={handleSelectShippingRate}
         onApplyCoupon={handleApplyCoupon}
