@@ -3,7 +3,7 @@
 import { formatMoney } from "@/lib/checkout/money"
 import type { PublicCheckoutSession } from "@/lib/checkout/types"
 
-import { CkAlert, CkRadioRow, CkSpinner } from "./primitives"
+import { CkAlert, CkBadge, CkRadioRow, CkSpinner, CkTruckIcon } from "./primitives"
 
 /**
  * Delivery options (§6).
@@ -40,21 +40,15 @@ export function ShippingSection({
 
   if (!hasAddress) {
     return (
-      <p className="text-[13px]" style={{ color: "var(--ck-muted)" }}>
+      <Placeholder icon={<CkTruckIcon size={18} />}>
         Enter your delivery address to see shipping options.
-      </p>
+      </Placeholder>
     )
   }
 
   if (busy && session.shippingRates.length === 0) {
     return (
-      <span
-        className="inline-flex items-center gap-2 text-[13px]"
-        style={{ color: "var(--ck-muted)" }}
-      >
-        <CkSpinner size={14} />
-        Checking delivery options…
-      </span>
+      <Placeholder icon={<CkSpinner size={16} />}>Checking delivery options…</Placeholder>
     )
   }
 
@@ -69,9 +63,9 @@ export function ShippingSection({
 
   if (session.shippingRates.length === 0) {
     return (
-      <p className="text-[13px]" style={{ color: "var(--ck-muted)" }}>
+      <Placeholder icon={<CkTruckIcon size={18} />}>
         Shipping will be confirmed once your address is complete.
-      </p>
+      </Placeholder>
     )
   }
 
@@ -89,16 +83,45 @@ export function ShippingSection({
           onSelect={() => onSelect(rate.handle)}
           disabled={disabled || busy}
           title={rate.title}
+          icon={<CkTruckIcon size={18} />}
           trailing={
-            <span
-              className="text-[14px] font-semibold tabular-nums"
-              style={{ color: "var(--ck-text)" }}
-            >
-              {rate.price === 0 ? "Free" : formatMoney(rate.price, session.currency)}
-            </span>
+            rate.price === 0 ? (
+              <CkBadge tone="success">FREE</CkBadge>
+            ) : (
+              <span
+                className="text-[14.5px] font-semibold tabular-nums"
+                style={{ color: "var(--ck-text)" }}
+              >
+                {formatMoney(rate.price, session.currency)}
+              </span>
+            )
           }
         />
       ))}
+    </div>
+  )
+}
+
+/** A quiet, dashed placeholder where the delivery options will appear. */
+function Placeholder({
+  icon,
+  children,
+}: {
+  icon: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <div
+      className="flex items-center gap-3 border border-dashed px-3.5 py-3.5 text-[13px]"
+      style={{
+        borderColor: "var(--ck-border)",
+        borderRadius: "var(--ck-radius-sm)",
+        color: "var(--ck-muted)",
+        background: "color-mix(in srgb, var(--ck-bg) 60%, transparent)",
+      }}
+    >
+      <span className="shrink-0 opacity-80">{icon}</span>
+      {children}
     </div>
   )
 }

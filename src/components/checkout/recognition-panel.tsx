@@ -8,10 +8,10 @@ import type { CheckoutAddress, RecognitionResult } from "@/lib/checkout/types"
 import {
   CkAlert,
   CkBadge,
+  CkButton,
   CkGhostButton,
   CkInput,
   CkRadioRow,
-  CkSpinner,
 } from "./primitives"
 
 /**
@@ -112,36 +112,25 @@ export function RecognitionPanel({
               aria-label="Verification code"
               className="tracking-[0.3em]"
             />
-            <button
-              type="button"
+            <CkButton
+              fullWidth={false}
               onClick={() => onVerifyOtp(code)}
-              disabled={disabled || state.busy || code.length !== 6}
-              className="shrink-0 px-4 text-[13px] font-semibold outline-none disabled:opacity-50"
-              style={{
-                minHeight: "var(--ck-control-height, 2.75rem)",
-                background: "var(--ck-button)",
-                color: "var(--ck-button-text)",
-                borderRadius: "var(--ck-radius-sm)",
-              }}
+              loading={state.busy}
+              disabled={disabled || code.length !== 6}
             >
-              {state.busy ? <CkSpinner size={14} /> : "Verify"}
-            </button>
+              {!state.busy && "Verify"}
+            </CkButton>
           </div>
         ) : (
-          <button
-            type="button"
+          <CkButton
+            fullWidth={false}
+            className="self-start"
             onClick={onSendOtp}
-            disabled={disabled || state.busy}
-            className="self-start px-4 text-[13px] font-semibold outline-none disabled:opacity-50"
-            style={{
-              minHeight: "var(--ck-control-height, 2.75rem)",
-              background: "var(--ck-button)",
-              color: "var(--ck-button-text)",
-              borderRadius: "var(--ck-radius-sm)",
-            }}
+            loading={state.busy}
+            disabled={disabled}
           >
-            {state.busy ? <CkSpinner size={14} /> : "Send code on WhatsApp"}
-          </button>
+            Send code on WhatsApp
+          </CkButton>
         )}
 
         {state.otpSent && (

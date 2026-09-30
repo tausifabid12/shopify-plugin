@@ -34,7 +34,7 @@ export function CheckoutSuccess({
   return (
     <ResultShell>
       <div
-        className="flex size-14 items-center justify-center rounded-full"
+        className="flex size-16 items-center justify-center rounded-full animate-in zoom-in-50 fade-in-0 duration-300"
         style={{ background: "rgba(0,128,96,0.12)" }}
       >
         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden>
@@ -102,7 +102,7 @@ export function CheckoutFailure({
   return (
     <ResultShell>
       <div
-        className="flex size-14 items-center justify-center rounded-full"
+        className="flex size-16 items-center justify-center rounded-full animate-in zoom-in-50 fade-in-0 duration-300"
         style={{ background: "rgba(215,44,13,0.10)" }}
       >
         <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden>
@@ -142,7 +142,7 @@ export function CheckoutExpired({ config }: { config?: CheckoutConfigPayload }) 
   return (
     <ResultShell>
       <div
-        className="flex size-14 items-center justify-center rounded-full"
+        className="flex size-16 items-center justify-center rounded-full animate-in zoom-in-50 fade-in-0 duration-300"
         style={{ background: "rgba(255,184,0,0.16)" }}
       >
         <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden>
@@ -185,8 +185,8 @@ function ResultShell({ children }: { children: React.ReactNode }) {
         fontFamily: "var(--ck-font)",
       }}
     >
-      <CkCard padding="2.5rem" className="max-w-md">
-        <div className="flex flex-col items-center gap-4">{children}</div>
+      <CkCard padding="2.5rem 2rem" className="max-w-md animate-in fade-in-0 slide-in-from-bottom-2 duration-300">
+        <div className="flex flex-col items-center gap-3.5 text-center">{children}</div>
       </CkCard>
     </div>
   )

@@ -5,7 +5,7 @@ import * as React from "react"
 import { formatMoney } from "@/lib/checkout/money"
 import type { PublicCheckoutSession } from "@/lib/checkout/types"
 
-import { CkInput, CkSpinner } from "./primitives"
+import { CkButton, CkFieldError, CkInput, CkSpinner, CkTagIcon } from "./primitives"
 
 /**
  * Discount code entry (§24).
@@ -63,22 +63,29 @@ export function CouponField({
   if (applied) {
     return (
       <div
-        className="flex items-center justify-between gap-3 px-3 py-2.5"
+        className="flex items-center gap-3 px-3.5 py-3 animate-in fade-in-0 zoom-in-95 duration-200"
         style={{
-          background: "var(--ck-primary-wash)",
-          border: "1px solid var(--ck-primary-edge)",
+          background: "rgba(0,128,96,0.07)",
+          border: "1px dashed rgba(0,128,96,0.45)",
           borderRadius: "var(--ck-radius-sm)",
         }}
       >
-        <span className="flex min-w-0 flex-col">
+        <span
+          aria-hidden
+          className="flex size-8 shrink-0 items-center justify-center rounded-full"
+          style={{ background: "rgba(0,128,96,0.14)", color: "#008060" }}
+        >
+          <CkTagIcon size={15} />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
           <span
-            className="truncate text-[13px] font-semibold"
+            className="truncate text-[13.5px] font-bold tracking-wide"
             style={{ color: "var(--ck-text)" }}
           >
             {applied.code ?? applied.title}
           </span>
-          <span className="text-[12px]" style={{ color: "var(--ck-muted)" }}>
-            {formatMoney(applied.amount, session.currency)} off
+          <span className="text-[12px] font-medium" style={{ color: "#0a6b52" }}>
+            {formatMoney(applied.amount, session.currency)} off applied
           </span>
         </span>
 
@@ -86,7 +93,7 @@ export function CouponField({
           type="button"
           onClick={remove}
           disabled={disabled || busy}
-          className="shrink-0 text-[12px] font-medium underline-offset-4 outline-none hover:underline disabled:opacity-50"
+          className="shrink-0 rounded-md px-2 py-1 text-[12.5px] font-medium outline-none transition-colors hover:bg-black/5 disabled:opacity-50"
           style={{ color: "var(--ck-muted)" }}
         >
           {busy ? <CkSpinner size={13} /> : "Remove"}
@@ -101,18 +108,20 @@ export function CouponField({
         type="button"
         onClick={() => setOpen(true)}
         disabled={disabled}
-        className="self-start text-[13px] font-medium underline-offset-4 outline-none hover:underline disabled:opacity-50"
+        className="inline-flex items-center gap-2 self-start rounded-md py-1 text-[13.5px] font-medium underline-offset-4 outline-none hover:underline disabled:opacity-50"
         style={{ color: "var(--ck-primary)" }}
       >
+        <CkTagIcon size={14} />
         Have a discount code?
       </button>
     )
   }
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1.5 animate-in fade-in-0 slide-in-from-top-1 duration-200">
       <div className="flex items-center gap-2">
         <CkInput
+          autoFocus
           value={code}
           onChange={(e) => {
             setCode(e.target.value.toUpperCase())
@@ -132,28 +141,20 @@ export function CouponField({
           invalid={Boolean(error)}
           disabled={disabled || busy}
           aria-label="Discount code"
+          className="font-semibold tracking-wider"
         />
-        <button
-          type="button"
+        <CkButton
+          variant="secondary"
+          fullWidth={false}
           onClick={submit}
-          disabled={disabled || busy || !code.trim()}
-          className="shrink-0 px-4 text-[13px] font-semibold outline-none disabled:opacity-50"
-          style={{
-            minHeight: "var(--ck-control-height, 2.75rem)",
-            border: "1px solid var(--ck-border)",
-            borderRadius: "var(--ck-radius-sm)",
-            color: "var(--ck-text)",
-          }}
+          loading={busy}
+          disabled={disabled || !code.trim()}
         >
-          {busy ? <CkSpinner size={14} /> : "Apply"}
-        </button>
+          {!busy && "Apply"}
+        </CkButton>
       </div>
 
-      {error && (
-        <p role="alert" className="text-[12px] font-medium text-[#d72c0d]">
-          {error}
-        </p>
-      )}
+      {error && <CkFieldError>{error}</CkFieldError>}
     </div>
   )
 }

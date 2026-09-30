@@ -81,25 +81,21 @@ export function PaymentSection({
             disabled={disabled}
             title={method.label}
             subtitle={custom || method.description || DEFAULT_SUBTITLES[method.method]}
+            icon={METHOD_ICONS[method.method]}
             badge={
               hasVariation && saving > 0 ? (
                 <CkBadge tone="success">Save {formatMoney(saving, currency)}</CkBadge>
               ) : undefined
             }
             trailing={
-              <span className="flex items-center gap-3">
-                {hasVariation && (
-                  <span
-                    className="text-[14px] font-semibold tabular-nums"
-                    style={{ color: "var(--ck-text)" }}
-                  >
-                    {formatMoney(method.total, currency)}
-                  </span>
-                )}
-                <span style={{ color: "var(--ck-muted)" }}>
-                  {METHOD_ICONS[method.method]}
+              hasVariation ? (
+                <span
+                  className="text-[14.5px] font-semibold tabular-nums"
+                  style={{ color: "var(--ck-text)" }}
+                >
+                  {formatMoney(method.total, currency)}
                 </span>
-              </span>
+              ) : undefined
             }
           />
         )

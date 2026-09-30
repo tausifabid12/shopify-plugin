@@ -3,7 +3,18 @@
 import * as React from "react"
 
 import { formatMoney } from "@/lib/checkout/money"
-import { content, layoutSpec } from "@/lib/checkout/theme"
+import {
+  isValidEmail,
+  isValidIndianPin,
+  isValidPhone,
+  normalizePhone,
+} from "@/lib/checkout/regions"
+import {
+  content,
+  isFieldRequired,
+  isFieldVisible,
+  layoutSpec,
+} from "@/lib/checkout/theme"
 import type {
   CheckoutAddress,
   CheckoutConfigPayload,
@@ -26,8 +37,12 @@ import {
   CkAlert,
   CkButton,
   CkCard,
+  CkCheckIcon,
   CkHeading,
   CkLockIcon,
+  CkShieldIcon,
+  CkTagIcon,
+  CkTruckIcon,
 } from "./primitives"
 
 /**
@@ -120,17 +135,16 @@ export function CheckoutFrame({
   const spec = layoutSpec(config.branding.layout)
   const copy = content(config)
   const selected = session.selectedMethod
+  const headings = spec.showSectionHeadings
 
   const payTotal =
     paymentMethods.find((m) => m.method === selected)?.total ?? session.totals.total
 
-  const summary = (
-    <OrderSummary
-      session={session}
-      config={config}
-      className={spec.twoColumn ? "@min-[768px]:sticky @min-[768px]:top-8" : undefined}
-    />
-  )
+  const done = sectionProgress(config, session, contact, address)
+
+  // Stacked layouts only; two-column ones place their own (see below).
+  const summary = <OrderSummary session={session} config={config} />
+
 
   return (
     <div
@@ -151,11 +165,13 @@ export function CheckoutFrame({
       <Header
         config={config}
         environment={session.environment}
+        trustMessage={copy.trustMessage}
+        sticky={!embedded}
         onClose={modal ? onClose : undefined}
       />
 
       <main
-        className="mx-auto w-full px-4 pb-16 @min-[640px]:px-6"
+        className="mx-auto w-full px-4 pb-10 @min-[640px]:px-6"
         style={{ maxWidth: spec.maxWidth }}
       >
         <PromoBanners config={config} nudges={nudges} currency={session.currency} />
@@ -165,6 +181,18 @@ export function CheckoutFrame({
           <div className="pt-4">
             <CkCard bordered={spec.bordered} padding={spec.cardPadding}>
               {summary}
+            </CkCard>
+          </div>
+        )}
+
+        {/* Two-column layouts put the summary in a side column — which, below
+            768px, would land underneath the pay button: the shopper would be
+            asked to pay before being shown what for. On narrow frames (every
+            phone, and the storefront modal) a collapsed summary leads instead. */}
+        {spec.twoColumn && (
+          <div className="pt-4 @min-[768px]:hidden">
+            <CkCard bordered padding="0 1rem">
+              <OrderSummary session={session} config={config} collapsible />
             </CkCard>
           </div>
         )}
@@ -186,7 +214,9 @@ export function CheckoutFrame({
             }}
           >
             <CkCard bordered={spec.bordered} padding={spec.cardPadding}>
-              <CkHeading show={spec.showSectionHeadings}>{copy.contactHeading}</CkHeading>
+              <CkHeading show={headings} step={1} complete={done.contact}>
+                {copy.contactHeading}
+              </CkHeading>
               <ContactSection
                 config={config}
                 value={contact}
@@ -198,7 +228,9 @@ export function CheckoutFrame({
             </CkCard>
 
             <CkCard bordered={spec.bordered} padding={spec.cardPadding}>
-              <CkHeading show={spec.showSectionHeadings}>{copy.addressHeading}</CkHeading>
+              <CkHeading show={headings} step={2} complete={done.address}>
+                {copy.addressHeading}
+              </CkHeading>
 
               {/* Sits above the fields so a returning shopper can skip them
                   entirely rather than discovering the shortcut after typing. */}
@@ -229,7 +261,9 @@ export function CheckoutFrame({
             {/* Delivery sits between address and payment: the shopper has to
                 know what shipping costs before the pay button shows a total. */}
             <CkCard bordered={spec.bordered} padding={spec.cardPadding}>
-              <CkHeading show={spec.showSectionHeadings}>Delivery</CkHeading>
+              <CkHeading show={headings} step={3} complete={done.delivery}>
+                Delivery method
+              </CkHeading>
               <ShippingSection
                 session={session}
                 onSelect={(handle) => onSelectShippingRate?.(handle)}
@@ -239,7 +273,9 @@ export function CheckoutFrame({
             </CkCard>
 
             <CkCard bordered={spec.bordered} padding={spec.cardPadding}>
-              <CkHeading show={spec.showSectionHeadings}>{copy.paymentHeading}</CkHeading>
+              <CkHeading show={headings} step={4} complete={done.payment}>
+                {copy.paymentHeading}
+              </CkHeading>
               <PaymentSection
                 config={config}
                 methods={paymentMethods}
@@ -259,45 +295,76 @@ export function CheckoutFrame({
               </CkCard>
             )}
 
-            <div className="flex flex-col gap-3">
-              {onApplyCoupon && (
-                <CouponField
-                  session={session}
-                  onApply={onApplyCoupon}
-                  onRemove={onRemoveCoupon ?? (async () => {})}
-                  disabled={inert || busy}
-                />
-              )}
+            {onApplyCoupon && (
+              <CouponField
+                session={session}
+                onApply={onApplyCoupon}
+                onRemove={onRemoveCoupon ?? (async () => {})}
+                disabled={inert || busy}
+              />
+            )}
 
+            {/* The pay bar sticks to the bottom of the viewport on narrow
+                frames, so the total and the button are always one thumb away
+                — however far down the form the shopper has scrolled. Not in
+                the customiser preview, where it would stick to the editor's
+                scroll pane instead. */}
+            <div
+              className={cn(
+                "flex flex-col gap-3",
+                !embedded && [
+                  "sticky bottom-0 z-10 -mx-4 px-4 pt-5 pb-4 @min-[640px]:-mx-6 @min-[640px]:px-6",
+                  spec.twoColumn && "@min-[768px]:static @min-[768px]:mx-0 @min-[768px]:p-0",
+                ]
+              )}
+              style={
+                embedded
+                  ? undefined
+                  : {
+                      background:
+                        "linear-gradient(to top, var(--ck-bg) 78%, transparent)",
+                    }
+              }
+            >
               {error && <CkAlert tone="error">{error}</CkAlert>}
 
               {/* Blocked rather than allowed-then-failed: paying for an order
                   we cannot deliver would take money we then have to refund. */}
               <CkButton
                 type="submit"
+                size="lg"
                 loading={busy || quoting}
                 disabled={inert || !selected || !session.shippingAvailable}
               >
-                {copy.payButtonLabel} {formatMoney(payTotal, session.currency)}
+                {!(busy || quoting) && <CkLockIcon size={16} />}
+                <span>
+                  {copy.payButtonLabel}{" "}
+                  <span className="tabular-nums">
+                    {formatMoney(payTotal, session.currency)}
+                  </span>
+                </span>
               </CkButton>
 
               <TrustRow config={config} message={copy.trustMessage} />
             </div>
           </form>
 
-          {/* Summary column */}
+          {/* Summary column — wide frames only; narrow ones lead with the
+              collapsed summary above. */}
           {spec.twoColumn && (
-            <aside className="mt-6 min-w-0 @min-[768px]:mt-0">
-              <CkCard bordered={spec.bordered} padding={spec.cardPadding}>
-                {summary}
-              </CkCard>
+            <aside className="hidden min-w-0 @min-[768px]:block @min-[768px]:self-stretch">
+              <div className="@min-[768px]:sticky @min-[768px]:top-24">
+                <CkCard bordered={spec.bordered} padding={spec.cardPadding}>
+                  <OrderSummary session={session} config={config} />
+                </CkCard>
+              </div>
             </aside>
           )}
         </div>
 
         {copy.footerNote && (
           <p
-            className="mt-8 text-center text-[12px] leading-relaxed"
+            className="mt-6 text-center text-[12px] leading-relaxed"
             style={{ color: "var(--ck-muted)" }}
           >
             {copy.footerNote}
@@ -308,21 +375,80 @@ export function CheckoutFrame({
   )
 }
 
+// ─── Progress ─────────────────────────────────────────────────────────────────
+
+/**
+ * Which sections are filled in, for the step badges.
+ *
+ * Purely a display hint — the authoritative checks run in `CheckoutShell`
+ * before anything is charged. Mirrors them loosely so a tick never appears on a
+ * section that validation would then reject.
+ */
+function sectionProgress(
+  config: CheckoutConfigPayload,
+  session: PublicCheckoutSession,
+  contact: CheckoutContact,
+  address: CheckoutAddress
+) {
+  const fields = config.fields
+
+  const phone = contact.phone ? normalizePhone(contact.phone) : ""
+  const phoneOk = isFieldVisible(fields, "phone")
+    ? phone
+      ? isValidPhone(phone)
+      : !isFieldRequired(fields, "phone")
+    : true
+  const email = contact.email?.trim() ?? ""
+  const emailOk = isFieldVisible(fields, "email")
+    ? email
+      ? isValidEmail(email)
+      : !isFieldRequired(fields, "email")
+    : true
+
+  const addressKeys = [
+    "firstName",
+    "lastName",
+    "address1",
+    "address2",
+    "city",
+    "province",
+    "zip",
+  ] as const
+  const addressOk =
+    addressKeys.every((key) => {
+      if (!isFieldVisible(fields, key) || !isFieldRequired(fields, key)) return true
+      return Boolean((address as Record<string, string | undefined>)[key]?.trim())
+    }) &&
+    (!address.zip?.trim() || isValidIndianPin(address.zip))
+
+  return {
+    // An untouched optional section isn't "done" — it just hasn't been looked at.
+    contact: phoneOk && emailOk && Boolean(phone || email),
+    address: addressOk && Boolean(address.address1?.trim()),
+    delivery: Boolean(session.selectedShippingRateHandle) && session.shippingAvailable,
+    payment: Boolean(session.selectedMethod),
+  }
+}
+
 // ─── Header ───────────────────────────────────────────────────────────────────
 
 function Header({
   config,
   environment,
+  trustMessage,
+  sticky,
   onClose,
 }: {
   config: CheckoutConfigPayload
   environment: string
+  trustMessage: string
+  sticky?: boolean
   onClose?: () => void
 }) {
   const { branding } = config
 
   return (
-    <>
+    <div className={cn("w-full", sticky && "sticky top-0 z-20")}>
       {/*
         Test mode has to be unmissable. A merchant testing their checkout should
         never wonder which mode they are in, and a shopper should never see a
@@ -330,33 +456,45 @@ function Header({
       */}
       {environment === "test" && (
         <div
-          className="w-full px-4 py-2 text-center text-[12px] font-semibold tracking-wide"
+          className="flex w-full items-center justify-center gap-2 px-4 py-1.5 text-center text-[11.5px] font-semibold tracking-wide"
           style={{ background: "#ffb800", color: "#3d2c00" }}
         >
+          <span className="size-1.5 rounded-full bg-current" aria-hidden />
           TEST MODE — no real payment will be taken
         </div>
       )}
 
       <header
-        className="w-full"
-        style={{ borderBottom: "1px solid var(--ck-border)", background: "var(--ck-surface)" }}
+        className="w-full backdrop-blur-md"
+        style={{
+          borderBottom: "1px solid var(--ck-border)",
+          background: "color-mix(in srgb, var(--ck-surface) 88%, transparent)",
+        }}
       >
-        <div className="mx-auto flex w-full max-w-5xl items-center gap-3 px-4 py-4 @min-[640px]:px-6">
+        <div className="mx-auto flex h-16 w-full max-w-5xl items-center gap-3 px-4 @min-[640px]:px-6">
           {branding.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={branding.logoUrl}
               alt={branding.storeName || "Store"}
-              className="h-8 w-auto max-w-45 object-contain"
+              className="h-8 w-auto max-w-40 object-contain"
             />
           ) : (
             <span
-              className="text-[17px] font-semibold tracking-[-0.01em]"
+              className="truncate text-[17px] font-bold tracking-[-0.02em]"
               style={{ color: "var(--ck-text)" }}
             >
               {branding.storeName || "Checkout"}
             </span>
           )}
+
+          <span
+            className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium"
+            style={{ background: "rgba(0,128,96,0.09)", color: "#006e52" }}
+          >
+            <CkLockIcon size={12} />
+            <span className="hidden @min-[360px]:inline">{trustMessage}</span>
+          </span>
 
           {/* Only in the storefront modal. On a full page there is nothing to
               close — the browser's own back button is the way out. */}
@@ -365,11 +503,12 @@ function Header({
               type="button"
               onClick={onClose}
               aria-label="Close checkout"
-              className="ml-auto flex size-9 shrink-0 items-center justify-center rounded-full outline-none transition-colors hover:bg-black/5 focus-visible:ring-4"
-              style={{
-                color: "var(--ck-muted)",
-                ["--tw-ring-color" as string]: "var(--ck-focus-ring)",
-              }}
+              className={cn(
+                "-mr-1.5 flex size-9 shrink-0 items-center justify-center rounded-full outline-none",
+                "transition-colors hover:bg-[color-mix(in_srgb,var(--ck-text)_7%,transparent)]",
+                "focus-visible:ring-4 focus-visible:ring-(--ck-focus-ring)"
+              )}
+              style={{ color: "var(--ck-muted)" }}
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
                 <path
@@ -383,7 +522,7 @@ function Header({
           )}
         </div>
       </header>
-    </>
+    </div>
   )
 }
 
@@ -405,49 +544,80 @@ function PromoBanners({
   nudges?: OfferNudge[]
   currency: string
 }) {
-  const banners = config.banners ?? []
+  const banners = (config.banners ?? []).filter((b) => b.text.trim())
   if (banners.length === 0 && !nudges?.length) return null
 
   const tones = {
-    info: { bg: "var(--ck-primary-wash)", fg: "var(--ck-text)" },
-    success: { bg: "rgba(0,128,96,0.10)", fg: "#0a6b52" },
-    warning: { bg: "rgba(255,184,0,0.16)", fg: "#8a6100" },
+    info: {
+      bg: "var(--ck-primary-wash)",
+      fg: "var(--ck-text)",
+      icon: "var(--ck-primary)",
+      edge: "var(--ck-primary-edge)",
+    },
+    success: {
+      bg: "rgba(0,128,96,0.08)",
+      fg: "#0a5c46",
+      icon: "#008060",
+      edge: "rgba(0,128,96,0.22)",
+    },
+    warning: {
+      bg: "rgba(255,184,0,0.13)",
+      fg: "#6b4c00",
+      icon: "#b07d00",
+      edge: "rgba(255,184,0,0.35)",
+    },
   }
 
   return (
     <div className="flex flex-col gap-2 pt-4">
       {nudges?.map((nudge, index) => (
-        <div
-          key={`nudge-${index}`}
-          className="px-3.5 py-2.5 text-center text-[13px] font-medium"
-          style={{
-            background: tones.success.bg,
-            color: tones.success.fg,
-            borderRadius: "var(--ck-radius-sm)",
-          }}
-        >
-          Add {formatMoney(nudge.shortfall, currency)} more — {nudge.message}
-        </div>
+        <Banner key={`nudge-${index}`} tone={tones.success} icon={<CkTagIcon size={15} />}>
+          Add <strong className="font-semibold">{formatMoney(nudge.shortfall, currency)}</strong>{" "}
+          more — {nudge.message}
+        </Banner>
       ))}
 
       {banners.map((banner, index) => (
-        <div
+        <Banner
           key={`banner-${index}`}
-          className="px-3.5 py-2.5 text-center text-[13px]"
-          style={{
-            background: tones[banner.tone].bg,
-            color: tones[banner.tone].fg,
-            borderRadius: "var(--ck-radius-sm)",
-          }}
+          tone={tones[banner.tone]}
+          icon={banner.tone === "success" ? <CkTruckIcon size={16} /> : <CkTagIcon size={15} />}
         >
           {banner.text}
-        </div>
+        </Banner>
       ))}
     </div>
   )
 }
 
+function Banner({
+  tone,
+  icon,
+  children,
+}: {
+  tone: { bg: string; fg: string; icon: string; edge: string }
+  icon: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <div
+      className="flex items-center gap-2.5 px-3.5 py-2.5 text-[13px] font-medium leading-snug"
+      style={{
+        background: tone.bg,
+        color: tone.fg,
+        border: `1px solid ${tone.edge}`,
+        borderRadius: "var(--ck-radius-sm)",
+      }}
+    >
+      <span style={{ color: tone.icon }}>{icon}</span>
+      <span className="min-w-0">{children}</span>
+    </div>
+  )
+}
+
 // ─── Trust ────────────────────────────────────────────────────────────────────
+
+const PAYMENT_MARKS = ["UPI", "VISA", "Mastercard", "RuPay"]
 
 function TrustRow({
   config,
@@ -457,32 +627,62 @@ function TrustRow({
   message: string
 }) {
   const trust = config.trust
-  if (!trust.showSecureBadge && trust.badges.length === 0) return null
+  const badges = trust.badges.filter((b) => b.label.trim())
+  if (!trust.showSecureBadge && !trust.showPaymentLogos && badges.length === 0) {
+    return null
+  }
 
   return (
-    <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
-      {trust.showSecureBadge && (
-        <span
-          className="inline-flex items-center gap-1.5 text-[12px] font-medium"
-          style={{ color: "var(--ck-muted)" }}
-        >
-          <CkLockIcon />
-          {message}
-        </span>
-      )}
-      {trust.badges.map((badge) => (
-        <span
-          key={badge.label}
-          className="inline-flex items-center gap-1.5 text-[12px]"
-          style={{ color: "var(--ck-muted)" }}
-        >
-          {badge.iconUrl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={badge.iconUrl} alt="" className="h-4 w-auto" />
+    <div className="flex flex-col items-center gap-2.5">
+      {(trust.showSecureBadge || badges.length > 0) && (
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
+          {trust.showSecureBadge && (
+            <span
+              className="inline-flex items-center gap-1.5 text-[12px] font-medium"
+              style={{ color: "var(--ck-muted)" }}
+            >
+              <CkShieldIcon size={14} />
+              {message}
+            </span>
           )}
-          {badge.label}
-        </span>
-      ))}
+          {badges.map((badge) => (
+            <span
+              key={badge.label}
+              className="inline-flex items-center gap-1.5 text-[12px] font-medium"
+              style={{ color: "var(--ck-muted)" }}
+            >
+              {badge.iconUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={badge.iconUrl} alt="" className="h-4 w-auto" />
+              ) : (
+                <CkCheckIcon size={12} />
+              )}
+              {badge.label}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {trust.showPaymentLogos && (
+        <div
+          className="flex flex-wrap items-center justify-center gap-1.5"
+          aria-label="Accepted payment methods"
+        >
+          {PAYMENT_MARKS.map((mark) => (
+            <span
+              key={mark}
+              className="rounded-sm px-1.5 py-0.5 text-[10px] font-bold tracking-wide"
+              style={{
+                border: "1px solid var(--ck-border)",
+                background: "var(--ck-surface)",
+                color: "var(--ck-muted)",
+              }}
+            >
+              {mark}
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

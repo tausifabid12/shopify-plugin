@@ -112,33 +112,198 @@
     }
   }
 
-  // ── Overlay ────────────────────────────────────────────────────────────────
+  // ── Modal shell ────────────────────────────────────────────────────────────
 
-  var overlay;
+  /**
+   * The sheet opens the instant the shopper clicks — before the session even
+   * exists — and shows a skeleton of the checkout until the real one reports
+   * ready and cross-fades in. One continuous surface from click to form, rather
+   * than a spinner, then a blank pause, then a modal popping in.
+   *
+   * Phones get a bottom sheet (thumb-reachable, reads as "still in the store");
+   * wider screens get a centred card.
+   *
+   * Styles live in one injected <style> with namespaced classes, so nothing
+   * here can collide with the theme's CSS, and the layout can respond to the
+   * viewport with media queries rather than a width sniffed once at open.
+   */
 
-  function showOverlay() {
-    if (overlay) return;
-    overlay = document.createElement("div");
-    overlay.setAttribute("role", "status");
-    overlay.setAttribute("aria-live", "polite");
-    overlay.style.cssText =
-      "position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;" +
-      "justify-content:center;background:rgba(255,255,255,0.88);backdrop-filter:blur(2px)";
-    overlay.innerHTML =
-      '<div style="display:flex;flex-direction:column;align-items:center;gap:12px;' +
-      'font:500 14px/1.4 system-ui,-apple-system,sans-serif;color:#202223">' +
-      '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" ' +
-      'style="animation:pinggo-spin 0.7s linear infinite">' +
-      '<circle cx="12" cy="12" r="9" stroke="#d0d3d6" stroke-width="3"/>' +
-      '<path d="M21 12a9 9 0 0 0-9-9" stroke="#008060" stroke-width="3" stroke-linecap="round"/>' +
-      "</svg><span>Taking you to checkout…</span></div>" +
-      "<style>@keyframes pinggo-spin{to{transform:rotate(360deg)}}</style>";
-    document.body.appendChild(overlay);
+  var STYLE_ID = "pinggo-ck-style";
+
+  var CSS =
+    ".pinggo-ck{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:flex-end;" +
+    "justify-content:center;background:rgba(12,12,18,0);-webkit-tap-highlight-color:transparent;" +
+    "transition:background-color .28s ease;font:500 13px/1.4 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}" +
+    ".pinggo-ck.is-open{background:rgba(12,12,18,.56)}" +
+    ".pinggo-ck__panel{position:relative;width:100%;height:calc(100% - 14px);background:#fff;" +
+    "border-radius:18px 18px 0 0;overflow:hidden;box-shadow:0 -10px 40px rgba(0,0,0,.20);" +
+    "transform:translateY(100%);transition:transform .38s cubic-bezier(.32,.72,0,1)}" +
+    ".pinggo-ck.is-open .pinggo-ck__panel{transform:none}" +
+    "@media (min-width:640px){" +
+    ".pinggo-ck{align-items:center;padding:24px}" +
+    ".pinggo-ck.is-open{-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}" +
+    ".pinggo-ck__panel{max-width:560px;height:min(90vh,880px);border-radius:20px;opacity:0;" +
+    "box-shadow:0 32px 90px rgba(0,0,0,.32),0 0 0 1px rgba(0,0,0,.05);" +
+    "transform:translateY(18px) scale(.97);" +
+    "transition:transform .32s cubic-bezier(.2,.8,.2,1),opacity .22s ease}" +
+    ".pinggo-ck.is-open .pinggo-ck__panel{opacity:1}}" +
+    ".pinggo-ck__frame{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;" +
+    "background:transparent;opacity:0;pointer-events:none;transition:opacity .3s ease}" +
+    ".pinggo-ck.is-ready .pinggo-ck__frame{opacity:1;pointer-events:auto}" +
+    ".pinggo-ck__skel{position:absolute;inset:0;display:flex;flex-direction:column;background:#f6f6f7;" +
+    "transition:opacity .25s ease}" +
+    ".pinggo-ck.is-ready .pinggo-ck__skel{opacity:0;pointer-events:none}" +
+    ".pinggo-ck__bar{height:64px;flex:none;display:flex;align-items:center;gap:12px;padding:0 20px;" +
+    "background:#fff;border-bottom:1px solid #ececef}" +
+    ".pinggo-ck__body{padding:16px;display:flex;flex-direction:column;gap:14px}" +
+    ".pinggo-ck__card{background:#fff;border:1px solid #ececef;border-radius:14px;padding:18px;" +
+    "display:flex;flex-direction:column;gap:12px}" +
+    ".pinggo-ck__b{border-radius:8px;background:linear-gradient(90deg,#efeff2 25%,#e4e4e9 37%,#efeff2 63%);" +
+    "background-size:400% 100%;animation:pinggo-shimmer 1.3s ease infinite}" +
+    ".pinggo-ck__status{display:flex;align-items:center;justify-content:center;gap:8px;color:#5c5f66;" +
+    "padding:6px 0 2px}" +
+    ".pinggo-ck__spin{animation:pinggo-spin .7s linear infinite}" +
+    ".pinggo-ck__x{margin-left:auto;width:36px;height:36px;border:0;border-radius:999px;background:transparent;" +
+    "color:#6b6f76;display:flex;align-items:center;justify-content:center;cursor:pointer}" +
+    ".pinggo-ck__x:hover{background:rgba(0,0,0,.06)}" +
+    "@keyframes pinggo-shimmer{0%{background-position:100% 50%}100%{background-position:0 50%}}" +
+    "@keyframes pinggo-spin{to{transform:rotate(360deg)}}" +
+    "@media (prefers-reduced-motion:reduce){.pinggo-ck,.pinggo-ck__panel,.pinggo-ck__frame," +
+    ".pinggo-ck__skel{transition:none!important}.pinggo-ck__b{animation:none}}";
+
+  function injectStyles() {
+    if (document.getElementById(STYLE_ID)) return;
+    var style = document.createElement("style");
+    style.id = STYLE_ID;
+    style.textContent = CSS;
+    (document.head || document.documentElement).appendChild(style);
   }
 
-  function hideOverlay() {
-    if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
-    overlay = null;
+  function bone(width, height, extra) {
+    return (
+      '<div class="pinggo-ck__b" style="width:' + width + ";height:" + height + "px" +
+      (extra ? ";" + extra : "") + '"></div>'
+    );
+  }
+
+  function skeletonCard(rows) {
+    var html = '<div class="pinggo-ck__card">' + bone("38%", 16);
+    for (var i = 0; i < rows; i++) html += bone("100%", 44, "border-radius:10px");
+    return html + "</div>";
+  }
+
+  /** The open sheet, or null. Only ever one. */
+  var modal = null;
+
+  function openShell() {
+    if (modal) return modal;
+    injectStyles();
+
+    var shell = document.createElement("div");
+    shell.className = "pinggo-ck";
+    shell.setAttribute("role", "dialog");
+    shell.setAttribute("aria-modal", "true");
+    shell.setAttribute("aria-label", "Checkout");
+
+    var panel = document.createElement("div");
+    panel.className = "pinggo-ck__panel";
+
+    var skel = document.createElement("div");
+    skel.className = "pinggo-ck__skel";
+    skel.setAttribute("aria-hidden", "false");
+    skel.innerHTML =
+      '<div class="pinggo-ck__bar">' +
+      bone("110px", 22) +
+      bone("96px", 24, "border-radius:999px;margin-left:auto") +
+      '<button type="button" class="pinggo-ck__x" aria-label="Close checkout" style="margin-left:4px">' +
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+      '<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>' +
+      "</button></div>" +
+      '<div class="pinggo-ck__body">' +
+      '<div class="pinggo-ck__status" role="status" aria-live="polite">' +
+      '<svg class="pinggo-ck__spin" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+      '<circle cx="12" cy="12" r="9" stroke="#d6d7db" stroke-width="3"/>' +
+      '<path d="M21 12a9 9 0 0 0-9-9" stroke="#1f2124" stroke-width="3" stroke-linecap="round"/></svg>' +
+      "<span>Preparing your secure checkout…</span></div>" +
+      skeletonCard(1) +
+      skeletonCard(2) +
+      skeletonCard(2) +
+      "</div>";
+
+    panel.appendChild(skel);
+    shell.appendChild(panel);
+
+    var m = {
+      shell: shell,
+      panel: panel,
+      frame: null,
+      closed: false,
+      ready: false,
+      onClose: null,
+      previousOverflow: document.documentElement.style.overflow,
+      previousFocus: document.activeElement
+    };
+
+    // A tap on the dimmed backdrop closes, as every sheet on a phone does. The
+    // cart is untouched, so closing costs the shopper nothing.
+    shell.addEventListener("click", function (event) {
+      if (event.target === shell) closeShell();
+    });
+    skel.querySelector(".pinggo-ck__x").addEventListener("click", function () {
+      closeShell();
+    });
+
+    document.addEventListener("keydown", onShellKey);
+    document.body.appendChild(shell);
+    document.documentElement.style.overflow = "hidden";
+
+    // Two frames, so the browser paints the closed state before the open
+    // class lands — otherwise there is nothing to transition from.
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        shell.classList.add("is-open");
+      });
+    });
+
+    modal = m;
+    return m;
+  }
+
+  function onShellKey(event) {
+    if (event.key === "Escape") closeShell();
+  }
+
+  /**
+   * Closes the sheet. `immediate` skips the exit animation — used when we are
+   * about to navigate away and a half-finished slide would only flicker.
+   */
+  function closeShell(immediate) {
+    var m = modal;
+    if (!m || m.closed) return;
+    m.closed = true;
+    modal = null;
+    busy = false;
+
+    document.removeEventListener("keydown", onShellKey);
+    if (m.onClose) m.onClose();
+    document.documentElement.style.overflow = m.previousOverflow;
+
+    function remove() {
+      if (m.shell.parentNode) m.shell.parentNode.removeChild(m.shell);
+    }
+
+    if (immediate) {
+      remove();
+    } else {
+      m.shell.classList.remove("is-open");
+      setTimeout(remove, 320);
+    }
+
+    try {
+      if (m.previousFocus && m.previousFocus.focus) m.previousFocus.focus();
+    } catch (e) {
+      // The element may have been re-rendered away by the theme; harmless.
+    }
   }
 
   // ── Attribution ────────────────────────────────────────────────────────────
@@ -227,10 +392,12 @@
   function takeover(linesPromise, fallback) {
     if (busy) return;
     busy = true;
-    showOverlay();
+    var sheet = openShell();
 
     linesPromise
       .then(function (lines) {
+        // The shopper closed the sheet while we were reading the cart.
+        if (sheet.closed) throw { cancelled: true };
         return request(API + "/checkout/public/sessions", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -243,13 +410,20 @@
         });
       })
       .then(function (body) {
+        if (sheet.closed) throw { cancelled: true };
         var token = body && body.data && body.data.token;
         if (!token) throw new Error("no token");
-        openCheckout(token);
+        openCheckout(token, sheet);
       })
       .catch(function (err) {
-        busy = false;
-        hideOverlay();
+        // Closing the sheet mid-load is a choice, not a failure — the shopper
+        // wanted to stay on the store, so don't push them into a checkout.
+        if ((err && err.cancelled) || sheet.closed) {
+          log("Checkout cancelled by the shopper before it loaded");
+          busy = false;
+          return;
+        }
+        closeShell(true);
         log("Takeover failed, falling back to Shopify checkout:", err && err.message);
         // Something went wrong on our side — give the shopper Shopify's
         // checkout rather than nothing.
@@ -267,11 +441,12 @@
    * a payment step that refuses to be embedded. The redirect is the same
    * checkout at the same URL, so nothing is lost by taking it.
    */
-  function openCheckout(token) {
+  function openCheckout(token, sheet) {
     var base = CHECKOUT + "/checkout/" + encodeURIComponent(token);
 
     // replace(), not assign(): Back from the checkout should return to the
-    // cart, not bounce through this interception again.
+    // cart, not bounce through this interception again. The skeleton stays up
+    // while the browser navigates, so there is no flash of the store.
     function redirect() {
       window.location.replace(base);
     }
@@ -291,66 +466,39 @@
     }
 
     var frame = document.createElement("iframe");
+    frame.className = "pinggo-ck__frame";
     frame.src = base + "?display=modal";
     frame.setAttribute("title", "Checkout");
     // `payment` is what lets gateway SDKs inside the frame use the Payment
     // Request API; without it some UPI and card flows silently degrade.
     frame.setAttribute("allow", "payment *; clipboard-write");
-    frame.style.cssText =
-      "width:100%;height:100%;border:0;background:transparent;display:block";
 
-    var shell = document.createElement("div");
-    shell.style.cssText =
-      "position:fixed;inset:0;z-index:2147483647;background:rgba(15,15,20,0.55);" +
-      "display:flex;align-items:center;justify-content:center;opacity:0;" +
-      "transition:opacity .18s ease";
-
-    var panel = document.createElement("div");
-    // Full-bleed on phones, a centred sheet on desktop.
-    panel.style.cssText =
-      "position:relative;width:100%;height:100%;max-width:560px;max-height:100%;" +
-      "background:#fff;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.28)";
-    if (window.innerWidth >= 600) {
-      panel.style.height = "min(92vh, 900px)";
-      panel.style.borderRadius = "14px";
-    }
-
-    panel.appendChild(frame);
-    shell.appendChild(panel);
-
-    var closed = false;
-    var ready = false;
-
-    function teardown() {
-      if (closed) return;
-      closed = true;
-      window.removeEventListener("message", onMessage);
-      document.removeEventListener("keydown", onKey);
-      if (shell.parentNode) shell.parentNode.removeChild(shell);
-      document.documentElement.style.overflow = previousOverflow;
-      busy = false;
-    }
-
-    function onKey(event) {
-      if (event.key === "Escape") teardown();
-    }
+    // Loads underneath the skeleton and cross-fades in on `pinggo:ready`.
+    sheet.panel.appendChild(frame);
+    sheet.frame = frame;
 
     function onMessage(event) {
       // The only trust boundary here. Anything from another origin is noise or
       // an attack, and is ignored outright.
       if (event.origin !== checkoutOrigin) return;
+      if (sheet.closed) return;
       var data = event.data || {};
 
       switch (data.type) {
         case "pinggo:ready":
-          ready = true;
-          shell.style.opacity = "1";
+          sheet.ready = true;
+          sheet.shell.classList.add("is-ready");
+          try {
+            frame.focus();
+          } catch (e) {
+            // Focus is a nicety for keyboard users; never worth failing over.
+          }
           log("Checkout modal ready");
           break;
 
         case "pinggo:close":
           log("Checkout closed by the shopper");
-          teardown();
+          closeShell();
           break;
 
         case "pinggo:breakout":
@@ -358,14 +506,14 @@
           // window rather than trapping it in the modal.
           if (typeof data.url === "string") {
             log("Payment needs the full page; leaving the modal", data.url);
-            closed = true;
+            sheet.closed = true;
             window.location.href = data.url;
           }
           break;
 
         case "pinggo:done":
           log("Checkout completed");
-          teardown();
+          closeShell(true);
           // The checkout owns the confirmation screen, so the storefront only
           // needs to go wherever it says — or to the order status it opened.
           window.location.href =
@@ -377,26 +525,23 @@
       }
     }
 
-    var previousOverflow = document.documentElement.style.overflow;
-
     window.addEventListener("message", onMessage);
-    document.addEventListener("keydown", onKey);
-    document.body.appendChild(shell);
-    document.documentElement.style.overflow = "hidden";
-    hideOverlay();
+    sheet.onClose = function () {
+      window.removeEventListener("message", onMessage);
+    };
 
     /**
      * If the frame never reports ready — blocked by CSP, an ad blocker, or an
      * outage — fall back to the full page. Without this the shopper would be
-     * left looking at a dark screen with no way forward.
+     * left looking at a skeleton with no way forward.
      */
     setTimeout(function () {
-      if (!ready && !closed) {
+      if (!sheet.ready && !sheet.closed) {
         log("Modal did not load in time; redirecting to the full checkout");
-        teardown();
+        window.removeEventListener("message", onMessage);
         redirect();
       }
-    }, 6000);
+    }, 8000);
   }
 
   // ── Interception ───────────────────────────────────────────────────────────
