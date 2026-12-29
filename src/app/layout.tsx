@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "PingGo for Shopify",
-  description: "Connect WhatsApp automation to your Shopify store.",
+  title: "PingGo",
+  description: "WhatsApp order, delivery and checkout messages for your store.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -46,13 +46,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           it is inert outside the Shopify admin, and gating it on a query
           parameter would mean it was missing exactly when a deep link needed it.
         */}
-        {apiKey && (
+        {apiKey ? (
           // eslint-disable-next-line @next/next/no-sync-scripts
           <script
             src="https://cdn.shopify.com/shopifycloud/app-bridge.js"
             data-api-key={apiKey}
           />
-        )}
+        ) : null}
       </head>
       <body className="min-h-full">{children}</body>
     </html>

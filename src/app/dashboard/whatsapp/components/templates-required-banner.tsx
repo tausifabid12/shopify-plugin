@@ -1,7 +1,9 @@
 "use client"
 
 import Link from "next/link"
+import { FileWarning } from "lucide-react"
 
+import { Notice } from "@/components/pg-kit"
 import { PinggoButton } from "@/components/pinggo-link"
 import { PINGGO_PATHS } from "@/lib/pinggo-handoff"
 import { useShopifyAutomations } from "./shopify-automation-provider"
@@ -23,32 +25,24 @@ export function TemplatesRequiredBanner() {
   if (loading || error || templates.length > 0) return null
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
-      <div className="min-w-0">
-        <p className="text-sm font-medium text-amber-900">
-          You don&apos;t have any approved WhatsApp templates yet
-        </p>
-        <p className="mt-0.5 text-[13px] text-amber-900/75">
-          Automations can be set up, but they can&apos;t send a message until at
-          least one template is approved by Meta. Templates are created in
-          PingGo web —{" "}
-          <Link
-            href="/dashboard/whatsapp/templates"
-            className="font-medium underline underline-offset-2"
-          >
-            see how it works
-          </Link>
-          .
-        </p>
-      </div>
-
-      <PinggoButton
-        path={PINGGO_PATHS.createTemplate}
-        variant="outline"
-        className="shrink-0 border-amber-300 bg-white/70 text-amber-900 hover:bg-white"
+    <Notice
+      tone="warning"
+      icon={FileWarning}
+      title="You don't have any approved WhatsApp templates yet"
+      action={
+        <PinggoButton path={PINGGO_PATHS.createTemplate}>Create a template</PinggoButton>
+      }
+    >
+      Automations can be set up, but they can&apos;t send a message until at
+      least one template is approved by Meta. Templates are created in PingGo
+      web —{" "}
+      <Link
+        href="/dashboard/whatsapp/templates"
+        className="font-semibold underline underline-offset-2"
       >
-        Create a template
-      </PinggoButton>
-    </div>
+        see how it works
+      </Link>
+      .
+    </Notice>
   )
 }

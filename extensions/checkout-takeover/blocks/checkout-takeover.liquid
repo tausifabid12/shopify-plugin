@@ -16,7 +16,7 @@
 >
   {
     "shopDomain": {{ shop.permanent_domain | json }},
-    "apiBase": {{ block.settings.api_base | default: "https://server.getcreator.online/api_v1" | json }},
+    "apiBase": {{ block.settings.api_base | default: "https://server.pinggo.in/api_v1" | json }},
     "checkoutBase": {{ block.settings.checkout_base | default: "https://shopify.getcreator.online" | json }},
     "takeoverBuyNow": {{ block.settings.takeover_buy_now | default: false | json }},
     "currency": {{ shop.currency | json }},
@@ -51,7 +51,7 @@
       "id": "api_base",
       "label": "PingGo API URL",
       "info": "Only change this if PingGo support asks you to.",
-      "default": "https://server.getcreator.online/api_v1"
+      "default": "https://server.pinggo.in/api_v1"
     },
     {
       "type": "text",

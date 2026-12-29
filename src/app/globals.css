@@ -49,83 +49,95 @@
 }
 
 :root {
-  /* Shopify Polaris-inspired palette */
-  --background: oklch(0.951 0 0);
-  /* #F1F1F1 page bg */
-  --foreground: oklch(0.2 0 0);
-  /* #303030 */
-  --card: oklch(1 0 0);
-  /* white cards */
-  --card-foreground: oklch(0.2 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2 0 0);
-  --primary: oklch(0.446 0.13 158);
-  /* Shopify green #008060 */
-  --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.96 0 0);
-  --secondary-foreground: oklch(0.2 0 0);
-  --muted: oklch(0.96 0 0);
-  --muted-foreground: oklch(0.48 0 0);
-  /* #6D7175 */
-  --accent: oklch(0.95 0.02 158);
-  --accent-foreground: oklch(0.3 0.08 158);
+  /* PingGo palette — matches the PingGo web dashboard (liquid-glass.css). */
+  --pg-bg: #f5f7f6;
+  --pg-ink: #0b1712;
+  --pg-muted: #5b6b64;
+  --pg-brand: #12a150;
+  --pg-brand-strong: #0b7d3e;
+  --pg-brand-soft: rgba(18, 161, 80, 0.12);
+  --surface: #ffffff;
+  --surface-border: rgba(15, 23, 42, 0.07);
+  --surface-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 14px 34px -24px rgba(10, 70, 40, 0.28);
+
+  --background: #f5f7f6;
+  --foreground: #0b1712;
+  --card: #ffffff;
+  --card-foreground: #0b1712;
+  --popover: #ffffff;
+  --popover-foreground: #0b1712;
+  --primary: #12a150;
+  --primary-foreground: #ffffff;
+  --secondary: #eef4f1;
+  --secondary-foreground: #0b1712;
+  --muted: #eef3f0;
+  --muted-foreground: #5b6b64;
+  --accent: #e3f5eb;
+  --accent-foreground: #0b7d3e;
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.9 0 0);
-  /* #E4E5E7 */
-  --input: oklch(0.9 0 0);
-  --ring: oklch(0.446 0.13 158);
-  --chart-1: oklch(0.446 0.13 158);
+  --border: #e3e9e6;
+  --input: #dce4e0;
+  --ring: #12a150;
+  --chart-1: #12a150;
   --chart-2: oklch(0.52 0.14 200);
   --chart-3: oklch(0.65 0.15 260);
   --chart-4: oklch(0.6 0.18 30);
   --chart-5: oklch(0.55 0.16 330);
-  --radius: 0.5rem;
-  /* Shopify uses tighter radius */
+  --radius: 0.75rem;
 
-  /* Sidebar — Shopify nav is dark (#1A1A2E / near black) */
-  --sidebar: oklch(0.165 0.01 250);
-  /* #202334 */
-  --sidebar-foreground: oklch(0.88 0 0);
-  --sidebar-primary: oklch(0.446 0.13 158);
-  --sidebar-primary-foreground: oklch(1 0 0);
-  --sidebar-accent: oklch(0.24 0.015 250);
-  --sidebar-accent-foreground: oklch(1 0 0);
-  --sidebar-border: oklch(0.28 0.01 250);
-  --sidebar-ring: oklch(0.446 0.13 158);
+  /* Sidebar — light liquid glass, as in PingGo web */
+  --sidebar: rgba(255, 255, 255, 0.72);
+  --sidebar-foreground: #0b1712;
+  --sidebar-primary: #12a150;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgba(18, 161, 80, 0.08);
+  --sidebar-accent-foreground: #0b1712;
+  --sidebar-border: rgba(11, 23, 18, 0.08);
+  --sidebar-ring: rgba(18, 161, 80, 0.45);
 }
 
 .dark {
-  --background: oklch(0.16 0 0);
-  --foreground: oklch(0.97 0 0);
-  --card: oklch(0.21 0 0);
-  --card-foreground: oklch(0.97 0 0);
-  --popover: oklch(0.21 0 0);
-  --popover-foreground: oklch(0.97 0 0);
-  --primary: oklch(0.56 0.15 158);
-  --primary-foreground: oklch(0.1 0 0);
-  --secondary: oklch(0.27 0 0);
-  --secondary-foreground: oklch(0.97 0 0);
-  --muted: oklch(0.27 0 0);
-  --muted-foreground: oklch(0.68 0 0);
-  --accent: oklch(0.3 0.04 158);
-  --accent-foreground: oklch(0.85 0.06 158);
+  --pg-bg: #050908;
+  --pg-ink: #ecf5f0;
+  --pg-muted: #8ea39a;
+  --pg-brand: #34d399;
+  --pg-brand-strong: #6ee7b7;
+  --pg-brand-soft: rgba(52, 211, 153, 0.14);
+  --surface: #0d1412;
+  --surface-border: rgba(255, 255, 255, 0.08);
+  --surface-shadow: 0 14px 32px -20px rgba(0, 0, 0, 0.85);
+
+  --background: #050908;
+  --foreground: #ecf5f0;
+  --card: #0d1412;
+  --card-foreground: #ecf5f0;
+  --popover: #0d1412;
+  --popover-foreground: #ecf5f0;
+  --primary: #34d399;
+  --primary-foreground: #04120b;
+  --secondary: #16201d;
+  --secondary-foreground: #ecf5f0;
+  --muted: #16201d;
+  --muted-foreground: #8ea39a;
+  --accent: rgba(52, 211, 153, 0.14);
+  --accent-foreground: #6ee7b7;
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.56 0.15 158);
-  --chart-1: oklch(0.56 0.15 158);
+  --ring: #34d399;
+  --chart-1: #34d399;
   --chart-2: oklch(0.55 0.14 200);
   --chart-3: oklch(0.65 0.15 260);
   --chart-4: oklch(0.6 0.18 30);
   --chart-5: oklch(0.55 0.16 330);
-  --sidebar: oklch(0.14 0.01 250);
-  --sidebar-foreground: oklch(0.88 0 0);
-  --sidebar-primary: oklch(0.56 0.15 158);
-  --sidebar-primary-foreground: oklch(0.1 0 0);
-  --sidebar-accent: oklch(0.22 0.015 250);
-  --sidebar-accent-foreground: oklch(1 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.56 0.15 158);
+  --sidebar: rgba(255, 255, 255, 0.05);
+  --sidebar-foreground: #ecf5f0;
+  --sidebar-primary: #34d399;
+  --sidebar-primary-foreground: #04120b;
+  --sidebar-accent: rgba(52, 211, 153, 0.08);
+  --sidebar-accent-foreground: #ecf5f0;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --sidebar-ring: rgba(52, 211, 153, 0.45);
 }
 
 @layer base {
@@ -273,3 +285,248 @@
   .ck-float input:focus::placeholder {
     opacity: 0.5;
   }
+
+
+/* ────────────────────────────────────────────────────────────────────────────
+   PingGo look — ported from the PingGo web dashboard (styles/liquid-glass.css,
+   primary-button.css, calm-page.css) so the Shopify app reads as the same
+   product: a calm mint page, crisp glass header tiles, solid list panels with
+   a mint table head, and the green pill as the one main action.
+   ──────────────────────────────────────────────────────────────────────────── */
+
+@layer components {
+  /* The page: plain mint with one soft green glow at the top. */
+  .pg-page {
+    color: var(--pg-ink);
+    background-color: var(--pg-bg);
+    background-image: radial-gradient(110% 55% at 50% -8%, #d9f3e4 0%, rgba(245, 247, 246, 0) 70%);
+    background-attachment: local;
+  }
+
+  /* Crisp glass tile (heroes, side tiles, stat cards). */
+  .pg-glass {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: 24px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.9) 100%);
+    -webkit-backdrop-filter: blur(12px) saturate(140%);
+    backdrop-filter: blur(12px) saturate(140%);
+    box-shadow:
+      inset 0 1px 0 #fff,
+      0 0 0 1px rgba(15, 23, 42, 0.06),
+      0 1px 2px rgba(15, 23, 42, 0.04),
+      0 14px 34px -22px rgba(10, 70, 40, 0.28);
+    transition: box-shadow 0.5s cubic-bezier(0.22, 1, 0.36, 1), translate 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .pg-glass--interactive:hover {
+    translate: 0 -2px;
+    box-shadow:
+      inset 0 1px 0 #fff,
+      0 0 0 1px rgba(16, 185, 129, 0.22),
+      0 1px 2px rgba(15, 23, 42, 0.05),
+      0 20px 40px -22px rgba(10, 90, 50, 0.35);
+  }
+  .pg-glow {
+    position: absolute;
+    z-index: -1;
+    border-radius: 9999px;
+    filter: blur(64px);
+    pointer-events: none;
+  }
+
+  /* Solid panel for lists and forms: no glass behind rows, so they stay readable. */
+  .pg-panel {
+    overflow: hidden;
+    border-radius: 24px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface);
+    box-shadow: var(--surface-shadow);
+  }
+
+  /* Smaller solid card used inside editors. */
+  .pg-card {
+    border-radius: 18px;
+    border: 1px solid var(--surface-border);
+    background: var(--surface);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 24px -20px rgba(10, 70, 40, 0.3);
+  }
+
+  /* Small glass chip (filter tabs, search field). */
+  .pg-chip {
+    background: rgba(255, 255, 255, 0.7);
+    border: 1px solid rgba(15, 23, 42, 0.07);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 6px 18px -10px rgba(10, 70, 40, 0.18);
+  }
+
+  /* Table / list rows inside a panel: mint head, faint stripes, green hover with an accent bar. */
+  .pg-table thead tr,
+  .pg-table-head {
+    background: #f1f9f4;
+    border-bottom: 1px solid rgba(16, 185, 129, 0.14);
+  }
+  .pg-table thead th,
+  .pg-table-head {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #3f6b55;
+  }
+  .pg-row {
+    position: relative;
+    transition: background-color 0.25s ease;
+  }
+  .pg-row:nth-child(even) {
+    background-color: rgba(15, 23, 42, 0.014);
+  }
+  .pg-row:hover {
+    background-color: rgba(16, 185, 129, 0.06);
+  }
+  .pg-row::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 18%;
+    bottom: 18%;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--pg-brand);
+    transform: scaleY(0);
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .pg-row:hover::before {
+    transform: scaleY(1);
+  }
+
+  /* The brand primary button: green gradient, halo ring and a liquid fill on hover. */
+  .pg-btn-primary {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    color: #fff;
+    background: linear-gradient(180deg, #1fbf63 0%, #0b8a45 100%);
+    text-shadow: 0 1px 1px rgba(6, 60, 32, 0.35);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.35),
+      0 0 0 4px rgba(34, 197, 94, 0.12),
+      0 12px 26px -12px rgba(11, 138, 69, 0.75);
+    transition: box-shadow 0.4s ease, translate 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .pg-btn-primary:hover {
+    color: #fff;
+    translate: 0 -1px;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.35),
+      0 0 0 6px rgba(34, 197, 94, 0.16),
+      0 18px 36px -14px rgba(11, 138, 69, 0.85);
+  }
+  .pg-btn-primary::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    z-index: -1;
+    width: 24px;
+    height: 24px;
+    margin: -12px 0 0 -12px;
+    border-radius: 999px;
+    background: radial-gradient(circle, #22c55e 0%, #15803d 75%);
+    transform: scale(0);
+    transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+    pointer-events: none;
+  }
+  .pg-btn-primary:is(:hover, :focus-visible)::before {
+    transform: scale(18);
+  }
+
+  /* White glass pill for secondary actions. */
+  .pg-btn-secondary {
+    color: var(--pg-ink);
+    background: rgba(255, 255, 255, 0.9);
+    box-shadow:
+      inset 0 1px 0 #fff,
+      0 0 0 1px rgba(15, 23, 42, 0.08),
+      0 6px 16px -10px rgba(10, 70, 40, 0.3);
+    transition: translate 0.3s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s ease;
+  }
+  .pg-btn-secondary:hover {
+    background: #fff;
+    translate: 0 -1px;
+  }
+
+  /* Hero headline accent word: green with a hand-drawn underline. */
+  .pg-accent {
+    position: relative;
+    color: #16a34a;
+    white-space: nowrap;
+  }
+  .pg-accent::after {
+    content: "";
+    position: absolute;
+    left: 2%;
+    right: 2%;
+    bottom: -0.06em;
+    height: 0.16em;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #22c55e, #86efac);
+    transform-origin: left;
+    animation: pg-draw 0.9s 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  /* Entrance: tiles and words rise in, in order (set --pg-d for the delay). */
+  .pg-rise {
+    animation: pg-rise 0.8s var(--pg-d, 0s) cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  /* A live dot that pings (sending, active). */
+  .pg-ping {
+    animation: pg-ping 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
+  }
+
+  .pg-no-scrollbar {
+    scrollbar-width: none;
+  }
+  .pg-no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@keyframes pg-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pg-draw {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes pg-ping {
+  75%,
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pg-rise,
+  .pg-accent::after,
+  .pg-ping,
+  .pg-btn-primary,
+  .pg-btn-primary::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}

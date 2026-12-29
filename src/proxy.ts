@@ -2,49 +2,53 @@ import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 
 import { appUrl } from "@/lib/app-url"
+import { validShop } from "@/lib/shopify-admin-url"
 
 /**
- * Proxy (Next.js 16 replacement for middleware).
+ * Proxy (Next.js 16's replacement for middleware). Two jobs:
  *
- * Protects /dashboard/* — if the user has neither a PingGo session cookie
- * nor a Shopify OAuth session cookie they are redirected to the home /
- * onboarding page.
- *
- * Note: the proxy intentionally does NOT call `cookies()` from next/headers —
- * that helper is for Server Components / Server Actions only. Here we read
- * cookies directly from the request object via `request.cookies`.
+ *  1. Framing. Every page may be framed only by the admin of the shop it was
+ *     opened for, and by nobody when there is no shop. App review rejects a
+ *     missing or wildcard `frame-ancestors`.
+ *  2. Sessions. /dashboard needs a PingGo session. A page Shopify has just
+ *     opened always goes through the bootstrap at `/`, because an existing
+ *     cookie may belong to another store opened in the same browser.
  */
 export function proxy(request: NextRequest) {
-    const { pathname } = request.nextUrl
+  const { pathname, searchParams } = request.nextUrl
 
-    if (!pathname.startsWith("/dashboard")) {
-        return NextResponse.next()
+  if (pathname.startsWith("/dashboard")) {
+    const openedByShopify =
+      searchParams.has("id_token") || searchParams.get("embedded") === "1"
+    // App Bridge puts a fresh ID token on same-origin fetches. It is verified
+    // where it is used (src/lib/pinggo.ts); here it only means "let it through".
+    const hasSession =
+      request.headers.get("authorization")?.startsWith("Bearer ") ||
+      (request.cookies.has("pinggo_token") && request.cookies.has("pinggo_user_id"))
+
+    if (openedByShopify || !hasSession) {
+      // Shopify's parameters must survive, or the bootstrap can't tell it is
+      // embedded and shows the standalone sign-in page inside the admin.
+      return NextResponse.redirect(
+        appUrl(request, "/", { ...Object.fromEntries(searchParams), next: pathname })
+      )
     }
+  }
 
-    const hasPinggoSession =
-        Boolean(request.cookies.get("pinggo_token")?.value) &&
-        Boolean(request.cookies.get("pinggo_user_id")?.value)
+  const shop =
+    validShop(searchParams.get("shop")) ??
+    validShop(request.cookies.get("shopify_shop")?.value)
 
-    const hasShopifySession = Boolean(
-        request.cookies.get("shopify_session")?.value
-    )
-
-    if (!hasPinggoSession && !hasShopifySession) {
-        // Same reasoning as /api/auth: `request.url` is the upstream address
-        // behind a proxy, so the redirect has to be built on the public origin.
-        return NextResponse.redirect(appUrl(request, "/"))
-    }
-
-    return NextResponse.next()
+  const response = NextResponse.next()
+  response.headers.set(
+    "Content-Security-Policy",
+    shop
+      ? `frame-ancestors https://${shop} https://admin.shopify.com;`
+      : "frame-ancestors 'none';"
+  )
+  return response
 }
 
 export const config = {
-    matcher: [
-        /*
-         * Match /dashboard and everything under it.
-         * Exclude _next internals and static assets so the redirect logic
-         * never accidentally intercepts CSS/JS/image requests.
-         */
-        "/dashboard/:path*",
-    ],
+  matcher: ["/", "/dashboard/:path*"],
 }

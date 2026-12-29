@@ -1,7 +1,8 @@
 import { ExternalLink } from "lucide-react"
 
+import { PinggoHandoffLink } from "@/components/pinggo-handoff-link"
 import { buttonVariants } from "@/components/ui/button"
-import { PINGGO_DASHBOARD_URL, pinggoHandoffHref } from "@/lib/pinggo-handoff"
+import { PINGGO_DASHBOARD_URL } from "@/lib/pinggo-handoff"
 import { cn } from "@/lib/utils"
 
 /**
@@ -14,11 +15,6 @@ import { cn } from "@/lib/utils"
  * If `NEXT_PUBLIC_PINGGO_DASHBOARD_URL` isn't configured these render nothing
  * rather than a link to nowhere.
  */
-
-const shared = {
-  target: "_blank",
-  rel: "noreferrer noopener",
-} as const
 
 export function PinggoButton({
   path,
@@ -37,14 +33,13 @@ export function PinggoButton({
   if (!PINGGO_DASHBOARD_URL) return null
 
   return (
-    <a
-      {...shared}
-      href={pinggoHandoffHref(path)}
+    <PinggoHandoffLink
+      path={path}
       className={cn(buttonVariants({ variant, size }), className)}
     >
       {children}
       <ExternalLink data-icon="inline-end" />
-    </a>
+    </PinggoHandoffLink>
   )
 }
 
@@ -60,9 +55,8 @@ export function PinggoLink({
   if (!PINGGO_DASHBOARD_URL) return null
 
   return (
-    <a
-      {...shared}
-      href={pinggoHandoffHref(path)}
+    <PinggoHandoffLink
+      path={path}
       className={cn(
         "inline-flex items-center gap-1.5 font-medium text-primary hover:underline",
         className
@@ -70,6 +64,6 @@ export function PinggoLink({
     >
       {children}
       <ExternalLink className="size-3.5 shrink-0" />
-    </a>
+    </PinggoHandoffLink>
   )
 }

@@ -1,9 +1,14 @@
 import { redirect } from "next/navigation"
-import { ShieldCheck } from "lucide-react"
 
 import { EmbeddedBootstrap } from "@/components/embedded-bootstrap"
 import { PinggoAuthForm } from "@/components/pinggo-auth-form"
 import { hasPinggoCredentials } from "@/lib/pinggo"
+import { installUrl, validShop } from "@/lib/shopify-admin-url"
+
+/** Only a dashboard path may be returned to; anything else could be a redirect off-site. */
+function safeNext(next: string | undefined): string {
+  return next && /^\/dashboard(\/[\w-]+)*$/.test(next) ? next : "/dashboard"
+}
 
 export default async function Home({
   searchParams,
@@ -13,26 +18,38 @@ export default async function Home({
     host?: string
     embedded?: string
     id_token?: string
+    next?: string
+    switch?: string
   }>
 }) {
-  if (await hasPinggoCredentials()) {
-    redirect("/dashboard")
-  }
-
-  const { shop, host, embedded, id_token: idToken } = await searchParams
+  const params = await searchParams
+  const { host, embedded, id_token: idToken } = params
+  const shop = validShop(params.shop)
+  const next = safeNext(params.next)
 
   /**
    * Running inside the Shopify admin iframe.
    *
    * Shopify marks embedded loads with `embedded=1` and always sends `host`.
-   * There is no usable cookie here — third-party cookies do not survive the
-   * iframe — so instead of showing a sign-in form that could never persist a
-   * session, hand over to the bootstrap: it trades Shopify's session token for
-   * a PingGo one and moves on to the dashboard.
+   * An existing cookie is ignored on purpose: it may belong to another store
+   * opened in the same browser. The bootstrap asks Shopify which store this is.
    */
   if (embedded === "1" || host) {
-    return <EmbeddedBootstrap urlIdToken={idToken} shop={shop} />
+    return (
+      <EmbeddedBootstrap
+        urlIdToken={idToken}
+        shop={shop ?? undefined}
+        next={next}
+        switchAccount={params.switch === "1"}
+      />
+    )
   }
+
+  // Opened for a store but outside its admin: Shopify's own install and
+  // permission screen comes before anything of ours.
+  if (shop) redirect(installUrl(shop))
+
+  if (await hasPinggoCredentials()) redirect(next)
 
   return (
     <div className="flex min-h-svh">
@@ -51,21 +68,20 @@ export default async function Home({
         <div className="flex flex-col gap-8">
           <div>
             <h2 className="text-2xl font-bold text-white leading-snug">
-              WhatsApp automation &<br />smart payments for your store
+              WhatsApp updates<br />for your Shopify store
             </h2>
             <p className="mt-3 text-sm text-white/60 leading-relaxed">
-              Connect your PingGo account to start sending order updates,
-              recovering abandoned carts, and collecting payments — all over
-              WhatsApp.
+              Message customers about their orders, deliveries and unfinished
+              checkouts, using your own approved WhatsApp templates.
             </p>
           </div>
 
           <div className="flex flex-col gap-4">
             {[
-              "33+ WhatsApp automation triggers",
-              "Abandoned cart recovery with AI",
-              "UPI, cards & wallet payments",
-              "Live shipment tracking alerts",
+              "Order, payment and refund updates",
+              "Shipping and delivery updates",
+              "Abandoned checkout reminders",
+              "Conditions and delays for each message",
             ].map((point) => (
               <div key={point} className="flex items-center gap-3">
                 <div className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#008060]/30">
@@ -79,10 +95,6 @@ export default async function Home({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 text-xs text-white/40">
-          <ShieldCheck className="size-3.5" />
-          SOC2-ready · data stays on your server
-        </div>
       </div>
 
       {/* Right form panel */}
@@ -100,14 +112,14 @@ export default async function Home({
 
           <div className="mb-6">
             <h1 className="text-xl font-semibold text-foreground">
-              Connect your PingGo account
+              Sign in to PingGo
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Sign in or create a PingGo account to link your Shopify store.
+              To connect a store, open PingGo from your Shopify admin.
             </p>
           </div>
 
-          <PinggoAuthForm shop={shop} />
+          <PinggoAuthForm />
         </div>
       </div>
     </div>

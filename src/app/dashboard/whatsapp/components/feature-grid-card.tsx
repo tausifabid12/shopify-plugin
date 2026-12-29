@@ -2,7 +2,9 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { AlertCircle, Loader2, Lock, Pencil, Sparkles } from "lucide-react"
+import { AlertCircle, ArrowRight, Loader2, Lock, Pencil, Sparkles } from "lucide-react"
+
+import { StatusPill } from "@/components/pg-kit"
 
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
@@ -39,12 +41,6 @@ export function FeatureGridCard({ feature }: { feature: FeatureItem }) {
   async function handleToggle(checked: boolean) {
     setError(null)
 
-    // No shopify topic — toggle is a pure local UI thing.
-    if (!feature.shopifyTopic) {
-      setOptimisticEnabled(checked)
-      return
-    }
-
     setOptimisticEnabled(checked)
     setToggling(true)
 
@@ -62,29 +58,35 @@ export function FeatureGridCard({ feature }: { feature: FeatureItem }) {
   return (
     <div
       className={cn(
-        "group flex flex-col rounded-xl border bg-card transition-all",
-        "shadow-[0_1px_3px_0_rgb(0,0,0,0.06)]",
+        "group relative flex flex-col overflow-hidden rounded-[18px] border bg-white transition-all duration-300",
         enabled
-          ? "border-primary/25 shadow-[0_1px_8px_0_rgb(0,128,96,0.10)]"
-          : "border-border hover:shadow-[0_4px_12px_0_rgb(0,0,0,0.08)]"
+          ? "border-emerald-500/30 shadow-[0_0_0_3px_rgba(16,185,129,0.08),0_14px_30px_-20px_rgba(10,90,50,0.45)]"
+          : "border-black/[0.07] shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:-translate-y-0.5 hover:border-emerald-500/25 hover:shadow-[0_18px_34px_-22px_rgba(10,90,50,0.4)]"
       )}
     >
+      {enabled && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute -top-16 -right-12 size-40 rounded-full bg-emerald-300/30 blur-3xl"
+        />
+      )}
+
       {/* Top row */}
-      <div className="flex items-start justify-between gap-3 p-4 pb-3">
+      <div className="relative flex items-start justify-between gap-3 p-4 pb-3">
         <div
           className={cn(
-            "flex size-9 shrink-0 items-center justify-center rounded-lg border transition-colors",
+            "relative grid size-10 shrink-0 place-items-center rounded-[12px] transition-all duration-300",
             enabled
-              ? "border-primary/20 bg-primary/10 text-primary"
-              : "border-border bg-muted/50 text-muted-foreground"
+              ? "bg-gradient-to-b from-[#22c55e] to-[#15803d] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_10px_20px_-10px_rgba(21,128,61,0.8)]"
+              : "bg-emerald-500/[0.08] text-emerald-700 group-hover:bg-emerald-500/[0.12]"
           )}
         >
-          <Icon className="size-4" />
+          <Icon className="size-[18px]" />
         </div>
 
         <div className="flex items-center gap-2">
           {toggling && (
-            <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
+            <Loader2 className="size-3.5 animate-spin text-[var(--pg-muted)]" />
           )}
           <Switch
             checked={enabled}
@@ -96,49 +98,55 @@ export function FeatureGridCard({ feature }: { feature: FeatureItem }) {
       </div>
 
       {/* Content */}
-      <div className="flex flex-1 flex-col gap-1 px-4 pb-3">
+      <div className="relative flex flex-1 flex-col gap-1 px-4 pb-3">
         <div className="flex flex-wrap items-center gap-1.5">
-          <h3 className="text-sm font-semibold leading-snug text-foreground">
+          <h3 className="text-[14px] font-semibold leading-snug text-[var(--pg-ink)]">
             {feature.title}
           </h3>
           {feature.tag ? (
-            <span className="inline-flex items-center rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+            <span className="inline-flex items-center rounded-full bg-violet-500/12 px-2 py-0.5 text-[10.5px] font-semibold text-violet-700">
               {feature.tag}
             </span>
           ) : null}
         </div>
-        <p className="text-xs leading-relaxed text-muted-foreground">
+        <p className="text-[12.5px] leading-relaxed text-[var(--pg-muted)]">
           {feature.description}
         </p>
 
         {/* Inline error */}
         {error ? (
-          <div className="mt-2 flex items-start gap-1.5 rounded-lg border border-destructive/20 bg-destructive/5 px-2.5 py-2">
-            <AlertCircle className="mt-px size-3.5 shrink-0 text-destructive" />
-            <p className="text-[11px] leading-snug text-destructive">{error}</p>
+          <div className="mt-2 flex items-start gap-1.5 rounded-xl border border-red-500/20 bg-red-50 px-2.5 py-2">
+            <AlertCircle className="mt-px size-3.5 shrink-0 text-red-600" />
+            <p className="text-[11px] leading-snug text-red-700">{error}</p>
           </div>
         ) : null}
       </div>
 
       {/* Footer action */}
-      <div className="border-t border-border px-4 py-3">
+      <div className="relative flex items-center justify-between gap-2 border-t border-black/[0.05] bg-[#fafcfb] px-4 py-2.5">
         {enabled && automation ? (
-          <Link
-            href={`/dashboard/whatsapp/${feature.id}/setup`}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-primary transition-colors hover:text-primary/80"
-          >
-            <Pencil className="size-3.5" />
-            Configure message
-          </Link>
+          <>
+            <StatusPill tone="success" pulse>
+              Live
+            </StatusPill>
+            <Link
+              href={`/dashboard/whatsapp/${feature.id}/setup`}
+              className="group/cfg inline-flex h-8 items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 text-[12px] font-semibold text-[var(--pg-brand-strong)] transition-colors hover:bg-emerald-500/[0.16]"
+            >
+              <Pencil className="size-3.5" />
+              Configure
+              <ArrowRight className="size-3.5 transition-transform duration-300 group-hover/cfg:translate-x-0.5" />
+            </Link>
+          </>
         ) : unavailable ? (
-          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <p className="flex items-center gap-1.5 py-1.5 text-[12px] text-[var(--pg-muted)]">
             <Lock className="size-3.5 shrink-0" />
             Not available for your store yet
           </p>
         ) : (
-          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Sparkles className="size-3.5 shrink-0" />
-            Enable to configure this automation
+          <p className="flex items-center gap-1.5 py-1.5 text-[12px] text-[var(--pg-muted)]">
+            <Sparkles className="size-3.5 shrink-0 text-emerald-600" />
+            Turn on to set up the message
           </p>
         )}
       </div>

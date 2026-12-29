@@ -58,7 +58,7 @@ export function MessageStepEditor({
     patch({ headerVariables: { ...step.headerVariables, [key]: value } })
 
   return (
-    <div className="rounded-xl border border-border bg-card shadow-[0_1px_3px_0_rgb(0,0,0,0.06)]">
+    <div className="pg-card">
       {/* Card header */}
       <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
         <div className="flex items-center gap-2.5">

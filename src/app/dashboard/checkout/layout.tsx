@@ -1,3 +1,7 @@
+import { notFound } from "next/navigation"
+
+import { CHECKOUT_MODULE_ENABLED } from "@/lib/app-features"
+
 /**
  * Shell for every /dashboard/checkout/** page.
  *
@@ -14,6 +18,7 @@ export default function CheckoutLayout({
 }: {
   children: React.ReactNode
 }) {
+  if (!CHECKOUT_MODULE_ENABLED) notFound()
   return (
     <div className="flex min-h-0 flex-col gap-5 has-data-editor:h-full has-data-editor:gap-0">
       {children}

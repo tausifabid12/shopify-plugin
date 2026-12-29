@@ -18,10 +18,10 @@ export function InlineAlert({
     <div
       role={variant === "error" ? "alert" : "status"}
       className={cn(
-        "flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm",
+        "flex items-start gap-2.5 rounded-[18px] border px-4 py-3.5 text-sm shadow-[0_10px_24px_-20px_rgba(10,70,40,0.3)]",
         variant === "error"
           ? "border-destructive/20 bg-destructive/5 text-destructive"
-          : "border-border bg-muted/50 text-foreground",
+          : "border-[var(--surface-border)] bg-white/85 text-foreground",
         className
       )}
     >

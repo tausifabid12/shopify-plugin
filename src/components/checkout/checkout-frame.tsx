@@ -103,6 +103,9 @@ export interface CheckoutFrameProps {
 
   /** A tax/shipping quote is in flight. */
   quoting?: boolean
+  /** Why the last quote failed; shown in the delivery section with a retry. */
+  quoteError?: string | null
+  onRetryQuote?: () => void
   busy?: boolean
   /** Shown above the pay button. */
   error?: string | null
@@ -146,6 +149,8 @@ export function CheckoutFrame({
   onUseSavedAddress,
   onDismissRecognition,
   quoting,
+  quoteError,
+  onRetryQuote,
   busy,
   error,
   inert,
@@ -383,6 +388,9 @@ export function CheckoutFrame({
                   onSelect={(handle) => onSelectShippingRate?.(handle)}
                   busy={quoting}
                   disabled={locked}
+                  error={quoteError}
+                  onRetry={onRetryQuote}
+                  onEditAddress={() => setStep("address")}
                 />
 
                 <SubHeading className="mt-6">Pay with</SubHeading>

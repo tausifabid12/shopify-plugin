@@ -1,27 +1,30 @@
 "use client"
 
-import { useActionState, useState } from "react"
+import { useState, useTransition } from "react"
 import {
   ArrowRight,
   AtSign,
   Eye,
   EyeOff,
+  Globe,
   KeyRound,
   Loader2,
   Lock,
   Mail,
   Phone,
-  ShieldCheck,
   UserRound,
 } from "lucide-react"
 
-import { loginWithPinggo, registerWithPinggo, type CredentialsState } from "@/app/actions"
+import { authenticate, type CredentialsState } from "@/app/actions"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 
-const loginInitialState: CredentialsState = { mode: "login" }
-const registerInitialState: CredentialsState = { mode: "register" }
+/** Returns the outcome when it fails; on success it navigates away instead. */
+export type AuthSubmit = (
+  mode: "login" | "register",
+  fields: Record<string, string>
+) => Promise<CredentialsState | undefined>
 
 function Field({
   label,
@@ -31,6 +34,7 @@ function Field({
   placeholder,
   autoComplete,
   required = true,
+  ...rest
 }: {
   label: string
   icon: React.ElementType
@@ -39,6 +43,10 @@ function Field({
   placeholder: string
   autoComplete?: string
   required?: boolean
+  defaultValue?: string
+  pattern?: string
+  title?: string
+  minLength?: number
 }) {
   return (
     <div className="flex flex-col gap-1.5">
@@ -54,6 +62,7 @@ function Field({
           placeholder={placeholder}
           autoComplete={autoComplete}
           required={required}
+          {...rest}
           className="h-10 bg-white pl-9 pr-10 text-sm shadow-none"
         />
       </div>
@@ -66,11 +75,13 @@ function PasswordField({
   name,
   placeholder,
   autoComplete,
+  minLength,
 }: {
   label: string
   name: string
   placeholder: string
   autoComplete?: string
+  minLength?: number
 }) {
   const [show, setShow] = useState(false)
   return (
@@ -87,6 +98,7 @@ function PasswordField({
           placeholder={placeholder}
           autoComplete={autoComplete}
           required
+          minLength={minLength}
           className="h-10 bg-white pl-9 pr-10 text-sm shadow-none"
         />
         <button
@@ -118,31 +130,96 @@ function ErrorBanner({ error }: { error?: string }) {
   )
 }
 
-function SecureNote() {
-  return (
-    <div className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-      <ShieldCheck className="size-3.5" />
-      Securely stored in HTTP-only cookies — never exposed to the browser
-    </div>
-  )
-}
-
-export function PinggoAuthForm({ shop }: { shop?: string }) {
+export function PinggoAuthForm({
+  submit = authenticate,
+}: {
+  /** How to submit. The Shopify admin supplies its own; see embedded-bootstrap. */
+  submit?: AuthSubmit
+}) {
   const [mode, setMode] = useState<"login" | "register">("login")
-  const [loginState, loginAction, loginPending] = useActionState(
-    loginWithPinggo,
-    loginInitialState
-  )
-  const [registerState, registerAction, registerPending] = useActionState(
-    registerWithPinggo,
-    registerInitialState
-  )
+  const [error, setError] = useState<string>()
+  const [pending, startTransition] = useTransition()
+
+  // Not `<form action>`: React clears the fields after an action, and a
+  // rejected username shouldn't cost the merchant everything they typed.
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const fields = Object.fromEntries(
+      [...new FormData(event.currentTarget)].map(([k, v]) => [k, String(v)])
+    )
+    startTransition(async () => {
+      const result = await submit(mode, fields)
+      if (!result) return
+      setError(result.error)
+      setMode(result.mode)
+    })
+  }
+
+  const registering = mode === "register"
 
   return (
-    <div className="rounded-xl border border-border bg-white p-6 shadow-sm">
-      {mode === "login" ? (
-        <form action={loginAction} className="flex flex-col gap-5">
-          {shop ? <input type="hidden" name="shop" value={shop} /> : null}
+    <div className="rounded-xl border border-border bg-white p-6 text-left shadow-sm">
+      <form key={mode} onSubmit={handleSubmit} className="flex flex-col gap-5">
+        {registering ? (
+          <>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field
+                label="First name"
+                icon={UserRound}
+                name="firstName"
+                placeholder="Jane"
+                autoComplete="given-name"
+              />
+              <Field
+                label="Last name"
+                icon={UserRound}
+                name="lastName"
+                placeholder="Doe"
+                autoComplete="family-name"
+              />
+            </div>
+            <Field
+              label="Email"
+              icon={Mail}
+              type="email"
+              name="email"
+              placeholder="you@example.com"
+              autoComplete="email"
+            />
+            <Field
+              label="Username"
+              icon={AtSign}
+              name="username"
+              placeholder="janedoe"
+              autoComplete="username"
+              pattern="[A-Za-z0-9_]{3,30}"
+              title="3 to 30 letters, numbers or underscores"
+            />
+            <div className="grid grid-cols-[8rem_1fr] gap-3">
+              <Field
+                label="Country code"
+                icon={Globe}
+                type="tel"
+                name="isd"
+                placeholder="+91"
+                defaultValue="+91"
+                autoComplete="tel-country-code"
+                pattern="\+?[0-9]{1,4}"
+                title="Country code, for example +91 or +1"
+              />
+              <Field
+                label="Mobile number"
+                icon={Phone}
+                type="tel"
+                name="mobile"
+                placeholder="9876543210"
+                autoComplete="tel-national"
+                pattern="[0-9]{6,15}"
+                title="6 to 15 digits, without the country code"
+              />
+            </div>
+          </>
+        ) : (
           <Field
             label="Email, username or mobile"
             icon={UserRound}
@@ -150,103 +227,47 @@ export function PinggoAuthForm({ shop }: { shop?: string }) {
             placeholder="you@example.com"
             autoComplete="username"
           />
-          <PasswordField
-            label="Password"
-            name="password"
-            placeholder="Your PingGo password"
-            autoComplete="current-password"
-          />
-          <ErrorBanner error={loginState.error} />
-          <Button
-            type="submit"
-            disabled={loginPending}
-            className="h-10 w-full bg-[#008060] text-white hover:bg-[#006e52] active:bg-[#005e47] shadow-none"
-          >
-            {loginPending ? (
-              <>
-                <Loader2 className="size-4 animate-spin" />
-                Signing in…
-              </>
-            ) : (
-              <>
-                Sign in &amp; connect store
-                <ArrowRight className="size-4" />
-              </>
-            )}
-          </Button>
-        </form>
-      ) : (
-        <form action={registerAction} className="flex flex-col gap-5">
-          {shop ? <input type="hidden" name="shop" value={shop} /> : null}
-          <Field
-            label="Full name"
-            icon={UserRound}
-            name="firstName"
-            placeholder="Jane Doe"
-            autoComplete="name"
-          />
-          <Field
-            label="Email"
-            icon={Mail}
-            type="email"
-            name="email"
-            placeholder="you@example.com"
-            autoComplete="email"
-          />
-          <Field
-            label="Username"
-            icon={AtSign}
-            name="username"
-            placeholder="janedoe"
-            autoComplete="username"
-          />
-          <Field
-            label="Mobile number"
-            icon={Phone}
-            type="tel"
-            name="mobile"
-            placeholder="9876543210"
-            autoComplete="tel"
-          />
-          <PasswordField
-            label="Password"
-            name="password"
-            placeholder="Create a password"
-            autoComplete="new-password"
-          />
-          <ErrorBanner error={registerState.error} />
-          <Button
-            type="submit"
-            disabled={registerPending}
-            className="h-10 w-full bg-[#008060] text-white hover:bg-[#006e52] active:bg-[#005e47] shadow-none"
-          >
-            {registerPending ? (
-              <>
-                <Loader2 className="size-4 animate-spin" />
-                Creating account…
-              </>
-            ) : (
-              <>
-                Create account &amp; connect store
-                <ArrowRight className="size-4" />
-              </>
-            )}
-          </Button>
-        </form>
-      )}
-
-      <SecureNote />
+        )}
+        <PasswordField
+          label="Password"
+          name="password"
+          placeholder={registering ? "At least 6 characters" : "Your PingGo password"}
+          autoComplete={registering ? "new-password" : "current-password"}
+          minLength={registering ? 6 : undefined}
+        />
+        <ErrorBanner error={error} />
+        <Button
+          type="submit"
+          disabled={pending}
+          className="h-10 w-full bg-[#008060] text-white hover:bg-[#006e52] active:bg-[#005e47] shadow-none"
+        >
+          {pending ? (
+            <>
+              <Loader2 className="size-4 animate-spin" />
+              {registering ? "Creating account…" : "Signing in…"}
+            </>
+          ) : (
+            <>
+              {registering ? "Create account" : "Sign in"}
+              <ArrowRight className="size-4" />
+            </>
+          )}
+        </Button>
+      </form>
 
       <div className="mt-5 border-t border-border pt-4 text-center">
         <button
           type="button"
-          onClick={() => setMode((m) => (m === "login" ? "register" : "login"))}
+          onClick={() => {
+            setError(undefined)
+            setMode(registering ? "login" : "register")
+          }}
           className="inline-flex items-center gap-1.5 text-sm font-medium text-[#008060] transition-colors hover:text-[#006e52]"
         >
           <KeyRound className="size-3.5" />
-          {mode === "login"
-            ? "New to PingGo? Create an account"
-            : "Already have an account? Sign in"}
+          {registering
+            ? "Already have an account? Sign in"
+            : "New to PingGo? Create an account"}
         </button>
       </div>
     </div>

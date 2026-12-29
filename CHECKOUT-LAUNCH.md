@@ -1,5 +1,8 @@
 # Checkout & Payments — launch checklist
 
+> **This module is off and can't ship in the App Store app.** Replacing Shopify's
+> checkout breaks requirement 1.1.2. See [APP-STORE-REVIEW.md](APP-STORE-REVIEW.md).
+
 Everything in this document is work that has **not** been done and cannot be
 done from the codebase alone: configuration, deployment, credentials, and
 verification against real systems.

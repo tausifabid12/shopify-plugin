@@ -85,7 +85,7 @@ export function AddressSection({
       {show("address1") && (
         <CkField
           label={fieldLabel(config, "address1", "Address")}
-          required={required("address1")}
+          required // quoted from — see validateAddress
           error={errors?.address1}
           htmlFor="ck-address1"
           className="col-span-2"
@@ -127,7 +127,7 @@ export function AddressSection({
       {show("zip") && (
         <CkField
           label={fieldLabel(config, "zip", "PIN code")}
-          required={required("zip")}
+          required // quoted from — see validateAddress
           error={errors?.zip}
           htmlFor="ck-zip"
         >
@@ -171,7 +171,7 @@ export function AddressSection({
       {show("province") && (
         <CkField
           label={fieldLabel(config, "province", "State")}
-          required={required("province")}
+          required // quoted from — see validateAddress
           error={errors?.province}
           htmlFor="ck-province"
           lifted

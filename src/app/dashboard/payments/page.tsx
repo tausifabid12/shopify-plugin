@@ -1,6 +1,8 @@
+import { notFound } from "next/navigation"
 import { CreditCard } from "lucide-react"
 
 import { checkoutFeatureSections } from "@/lib/checkout-features"
+import { CHECKOUT_MODULE_ENABLED } from "@/lib/app-features"
 import { FeatureSectionList } from "@/components/feature-section-list"
 
 const totalFeatures = checkoutFeatureSections.reduce(
@@ -9,6 +11,8 @@ const totalFeatures = checkoutFeatureSections.reduce(
 )
 
 export default function PaymentsPage() {
+  if (!CHECKOUT_MODULE_ENABLED) notFound()
+
   return (
     <div className="flex flex-col gap-8">
       {/* Page header */}

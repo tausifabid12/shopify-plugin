@@ -1,9 +1,10 @@
 ﻿"use client"
 
 import Link from "next/link"
-import { Loader2 } from "lucide-react"
+import { Loader2, MessageCircle } from "lucide-react"
 
 import { InlineAlert } from "@/components/inline-alert"
+import { GlassTile, IconTile } from "@/components/pg-kit"
 import { emptyStep, type MessageStep } from "@/lib/workflow/automation-draft"
 import { useAutomationEditor } from "../hooks/use-automation-editor"
 import { AddFollowUpCard } from "./add-follow-up-card"
@@ -53,10 +54,19 @@ export function AutomationSetup({ featureId, featureTitle, shopifyTopic }: Props
       {/* Page header */}
       <div>
         <BackToWhatsappLink />
-        <h1 className="text-[22px] font-semibold text-foreground">{featureTitle}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Choose when to send, pick WhatsApp templates and fill them with Shopify data.
-        </p>
+        <GlassTile>
+          <div className="flex items-center gap-4 p-5 sm:px-6">
+            <IconTile icon={MessageCircle} size="lg" />
+            <div className="min-w-0">
+              <h1 className="truncate text-[clamp(1.35rem,3vw,1.75rem)] font-bold tracking-[-0.03em] text-[var(--pg-ink)]">
+                {featureTitle}
+              </h1>
+              <p className="mt-0.5 text-[13.5px] text-[var(--pg-muted)]">
+                Choose when to send, pick WhatsApp templates and fill them with Shopify data.
+              </p>
+            </div>
+          </div>
+        </GlassTile>
       </div>
 
       <AutomationTriggerStrip topic={shopifyTopic} trigger={trigger} automation={automation} />

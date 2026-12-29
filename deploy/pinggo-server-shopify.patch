@@ -1,0 +1,1307 @@
+diff --git a/pinggo-dashboard/src/app/api/sso/handoff/route.ts b/pinggo-dashboard/src/app/api/sso/handoff/route.ts
+index 1cf93e2..9b49dbf 100644
+--- a/pinggo-dashboard/src/app/api/sso/handoff/route.ts
++++ b/pinggo-dashboard/src/app/api/sso/handoff/route.ts
+@@ -33,22 +33,29 @@ function safeNext(raw: FormDataEntryValue | null): string {
+   return value;
+ }
+ 
+-function loginUrl(origin: string, next: string, error?: string) {
++function loginPath(next: string, error?: string) {
+   const params = new URLSearchParams({ callbackUrl: next });
+   if (error) params.set("error", error);
+-  return new URL(`${authRouteObj.signIn}?${params}`, origin);
++  return `${authRouteObj.signIn}?${params}`;
+ }
+ 
+-export async function POST(request: NextRequest) {
+-  const origin = request.nextUrl.origin;
++/**
++ * 303 with a relative `Location`, which the browser resolves against the address
++ * it used. `request.nextUrl.origin` is the upstream address behind our proxy
++ * (`localhost:3000`), so an absolute redirect sent merchants to their own machine.
++ */
++function seeOther(path: string) {
++  return new NextResponse(null, { status: 303, headers: { Location: path } });
++}
+ 
++export async function POST(request: NextRequest) {
+   const form = await request.formData().catch(() => null);
+   const rawToken = form?.get("token");
+   const token = typeof rawToken === "string" ? rawToken.trim() : "";
+   const next = safeNext(form?.get("next") ?? null);
+ 
+   if (!token) {
+-    return NextResponse.redirect(loginUrl(origin, next), 303);
++    return seeOther(loginPath(next));
+   }
+ 
+   try {
+@@ -64,13 +71,13 @@ export async function POST(request: NextRequest) {
+       redirect: false,
+     });
+   } catch (err) {
+-    return NextResponse.redirect(loginUrl(origin, next, "handoff"), 303);
++    return seeOther(loginPath(next, "handoff"));
+   }
+ 
+   // 303 so the browser follows with a GET — the session cookie set above is
+   // SameSite=Lax, which is sent on top-level GET navigations regardless of who
+   // initiated them.
+-  return NextResponse.redirect(new URL(next, origin), 303);
++  return seeOther(next);
+ }
+ 
+ /**
+@@ -78,9 +85,6 @@ export async function POST(request: NextRequest) {
+  * POST. Anyone landing here directly (a bookmark, a shared link) gets the
+  * ordinary login screen.
+  */
+-export async function GET(request: NextRequest) {
+-  return NextResponse.redirect(
+-    loginUrl(request.nextUrl.origin, DEFAULT_LOGIN_REDIRECT),
+-    303
+-  );
++export async function GET() {
++  return seeOther(loginPath(DEFAULT_LOGIN_REDIRECT));
+ }
+diff --git a/pinggo-server/.env.example b/pinggo-server/.env.example
+index d82cda0..d9620ac 100644
+--- a/pinggo-server/.env.example
++++ b/pinggo-server/.env.example
+@@ -148,6 +148,8 @@ SHOPIFY_API_SECRET=
+ SHOPIFY_ACCESS_TOKEN=
+ SHOPIFY_SHOP_NAME=
+ # Verifies webhook signatures.
++# Client ID and secret of the Shopify app (Dev Dashboard → Settings).
++SHOPIFY_APP_CLIENT_ID=
+ SHOPIFY_APP_CLIENT_SECRET=
+ # Must equal the Shopify app's value.
+ SHOPIFY_APP_SESSION_SECRET=
+diff --git a/pinggo-server/src/modules/dashboard/checkout/services/checkout-store.service.ts b/pinggo-server/src/modules/dashboard/checkout/services/checkout-store.service.ts
+index dd8885e..8bb8998 100644
+--- a/pinggo-server/src/modules/dashboard/checkout/services/checkout-store.service.ts
++++ b/pinggo-server/src/modules/dashboard/checkout/services/checkout-store.service.ts
+@@ -2,7 +2,7 @@ import { Types } from "mongoose";
+ import { ApiError } from "@/error/api-error";
+ import { ShopifyAppStore } from "../../shopify-app/shopify-app-store.model";
+ import { IShopifyAppStore } from "../../shopify-app/shopify-app.interface";
+-import { storeAccessToken } from "../../shopify-app/shopify-app-store.service";
++import { getStoreAccessToken } from "../../shopify-app/shopify-access-token.service";
+ import { DEFAULT_CURRENCY, PaymentEnvironment } from "../checkout.const";
+ import { ICheckoutConfiguration } from "../checkout.interface";
+ import { CheckoutConfiguration } from "../models";
+@@ -38,7 +38,7 @@ export async function getStoreContextByDomain(shopDomain: string): Promise<Store
+     storeId: String(store._id),
+     shopDomain: store.shopDomain,
+     currency: (store.currency || DEFAULT_CURRENCY).toUpperCase(),
+-    accessToken: storeAccessToken(store),
++    accessToken: await getStoreAccessToken(store),
+   };
+ }
+ 
+@@ -51,7 +51,7 @@ export async function getStoreContextById(storeId: string | Types.ObjectId): Pro
+     storeId: String(store._id),
+     shopDomain: store.shopDomain,
+     currency: (store.currency || DEFAULT_CURRENCY).toUpperCase(),
+-    accessToken: storeAccessToken(store),
++    accessToken: await getStoreAccessToken(store),
+   };
+ }
+ 
+diff --git a/pinggo-server/src/modules/dashboard/shopify-app/__tests__/shopify-app.integration.test.ts b/pinggo-server/src/modules/dashboard/shopify-app/__tests__/shopify-app.integration.test.ts
+new file mode 100644
+index 0000000..3d1d707
+--- /dev/null
++++ b/pinggo-server/src/modules/dashboard/shopify-app/__tests__/shopify-app.integration.test.ts
+@@ -0,0 +1,247 @@
++/* eslint-disable no-console */
++/**
++ * Token refresh, abandoned checkouts, repeated shipment updates and redaction.
++ *
++ *   SHOPIFY_APP_TEST_MONGO_URL=mongodb://127.0.0.1:27017/pinggo_shopify_test \
++ *     npx ts-node --transpile-only src/modules/dashboard/shopify-app/__tests__/shopify-app.integration.test.ts
++ *
++ * Shopify is faked. The database is DROPPED at start and end; its name must
++ * contain "test".
++ */
++import path from "path";
++import * as moduleAlias from "module-alias";
++moduleAlias.addAlias("@", path.resolve(__dirname, "../../../.."));
++process.env.SHOPIFY_APP_TOKEN_ENCRYPTION_KEY = "test-key";
++process.env.SHOPIFY_APP_CLIENT_ID = "client-id";
++process.env.SHOPIFY_APP_CLIENT_SECRET = "client-secret";
++process.env.SHOPIFY_APP_WEBHOOK_URL = "https://example.com/hooks";
++process.env.JWT_SECRET = "test-secret";
++
++import assert from "assert/strict";
++import axios, { AxiosError } from "axios";
++import mongoose, { Types } from "mongoose";
++import { WebhookFlowExecution_v2 } from "../../webhook-v2/webhook-flow-execution-report_v2/webhook-flow-execution-report.model";
++import { WebhookFlowModel_v2 } from "../../webhook-v2/webhook-message-flow_v2/webhook-message-flow.model";
++import { WorkflowModel_v2 } from "../../webhook-v2/workflow_v2/workflow.model";
++import { WorkflowRunModel_v2 } from "../../webhook-v2/workflow_v2/workflow-run.model";
++import { getStoreAccessToken, needsNewToken, refreshIdleStores, tokenUpdate } from "../shopify-access-token.service";
++import { ShopifyAppAutomation } from "../shopify-app-automation.model";
++import { ShopifyAppCheckout } from "../shopify-app-checkout.model";
++import { handleAppUninstalled, linkStore } from "../shopify-app-lifecycle.service";
++import { ShopifyAppStore } from "../shopify-app-store.model";
++import { ShopifyAppWebhookEvent } from "../shopify-app-webhook-event.model";
++import { processAbandonedCheckouts, processEvent, recordIncomingEvent } from "../shopify-app-webhook.service";
++import { zLinkStore } from "../shopify-app.validation";
++
++const MONGO_URL = process.env.SHOPIFY_APP_TEST_MONGO_URL || "mongodb://127.0.0.1:27017/pinggo_shopify_test";
++const SHOP = "a.myshopify.com";
++const VENDOR = String(new Types.ObjectId());
++const HOUR = 3600_000;
++
++// ── A Shopify that rotates refresh tokens ──
++let refreshes = 0;
++let refreshMode: "ok" | "invalid" | "down" = "ok";
++let subscriptions: { id: string; topic: string; uri: string }[] = [];
++(axios as any).post = async (url: string, body: any) => {
++  if (url.endsWith("/oauth/access_token")) {
++    await new Promise((r) => setTimeout(r, 100));
++    const form = Object.fromEntries(new URLSearchParams(body));
++    assert.equal(form.grant_type, "refresh_token");
++    assert.equal(form.client_id, "client-id");
++    const fail = (status: number, data: any) =>
++      Promise.reject(new AxiosError("fail", "E", undefined, undefined, { status, data } as any));
++    if (refreshMode === "invalid") return fail(401, { error: "invalid_grant" });
++    if (refreshMode === "down") return fail(503, {});
++    refreshes += 1;
++    return { data: { access_token: `access-${refreshes}`, expires_in: 3600, refresh_token: `refresh-${refreshes}`, refresh_token_expires_in: 7776000 } };
++  }
++  const { query, variables } = body;
++  if (query.includes("ShopifyAppShop ")) {
++    return { data: { data: { shop: { id: "1", name: "A", email: "a@example.com", myshopifyDomain: new URL(url).host, currencyCode: "INR" } } } };
++  }
++  if (query.includes("SubscriptionCreate")) {
++    const s = { id: String(subscriptions.length), topic: variables.topic, uri: variables.webhookSubscription.uri };
++    subscriptions.push(s);
++    return { data: { data: { webhookSubscriptionCreate: { webhookSubscription: s, userErrors: [] } } } };
++  }
++  if (query.includes("ShopifyAppWebhookSubscriptions(")) {
++    return { data: { data: { webhookSubscriptions: { nodes: subscriptions.filter((s) => variables.topics.includes(s.topic)) } } } };
++  }
++  if (query.includes("ShopifyAppOrderContact")) {
++    return { data: { data: { order: { name: "#1", phone: "+919876543210", customer: { firstName: "J" } } } } };
++  }
++  throw new Error("Unexpected request " + query);
++};
++
++const loadStore = async () => (await ShopifyAppStore.findOne({ shopDomain: SHOP }).select("+accessTokenEncrypted +refreshTokenEncrypted"))!;
++const expireAccess = () => ShopifyAppStore.updateOne({ shopDomain: SHOP }, { $set: { accessTokenExpiresAt: new Date(Date.now() - 1000) } });
++
++async function automation(featureKey: string, topic: string) {
++  const workflowId = new Types.ObjectId();
++  await WorkflowModel_v2.collection.insertOne({ _id: workflowId, status: "active", userId: new Types.ObjectId(VENDOR), nodes: [], edges: [] } as any);
++  // No sender number, so a run stops before WhatsApp: enough to count starts.
++  await WebhookFlowModel_v2.collection.insertOne({ workflowId: String(workflowId), vendorId: VENDOR, nodes: [], edges: [], contactSettings: {} } as any);
++  await ShopifyAppAutomation.create({ vendorUserId: VENDOR, shopDomain: SHOP, featureKey, shopifyTopic: topic, name: featureKey, webhookId: new Types.ObjectId(), workflowId: String(workflowId), triggerId: "t" });
++  return String(workflowId);
++}
++let deliveries = 0;
++async function deliver(topic: string, payload: any) {
++  const { eventId } = await recordIncomingEvent({ webhookId: `w${++deliveries}`, shopDomain: SHOP, topic, payload });
++  await processEvent(eventId!);
++  return (await ShopifyAppWebhookEvent.findById(eventId))!;
++}
++const runs = (workflowId: string) => WorkflowRunModel_v2.countDocuments({ workflowId });
++const makeDue = (token: string) => ShopifyAppCheckout.updateOne({ token, dueAt: { $exists: true } }, { $set: { dueAt: new Date(Date.now() - 1) } });
++const checkout = (token: string, extra: any = {}) => ({ token, updated_at: new Date().toISOString(), customer: { id: 77, phone: "+919876543210" }, line_items: [], ...extra });
++
++const tests: [string, () => Promise<void>][] = [
++  ["linking stores an expiring token", async () => {
++    const body = zLinkStore.parse({ shopDomain: SHOP, accessToken: "access-first", scope: "read_orders", expiresIn: 3600, refreshToken: "refresh-first", refreshTokenExpiresIn: 7776000 });
++    await linkStore({ vendorUserId: VENDOR, ...body });
++    const store = await loadStore();
++    assert.equal(await getStoreAccessToken(store), "access-first");
++    assert.ok(!JSON.stringify(store).includes("refresh-first"), "stored in the clear");
++    assert.equal(needsNewToken(store), false);
++  }],
++  ["an expired token is refreshed once, however many ask", async () => {
++    await expireAccess();
++    const store = await loadStore();
++    const got = await Promise.all(Array.from({ length: 8 }, () => getStoreAccessToken(store)));
++    assert.deepEqual([...new Set(got)], ["access-1"]);
++    assert.equal(refreshes, 1);
++    assert.equal((await loadStore()).refreshLockedUntil, undefined);
++  }],
++  ["Shopify being down keeps the refresh token", async () => {
++    await expireAccess();
++    refreshMode = "down";
++    await assert.rejects(getStoreAccessToken(await loadStore()), (e: any) => e.retryable === true);
++    refreshMode = "ok";
++    assert.equal(await getStoreAccessToken(await loadStore()), "access-2");
++  }],
++  ["a lock left by a crashed worker expires", async () => {
++    await expireAccess();
++    await ShopifyAppStore.updateOne({ shopDomain: SHOP }, { $set: { refreshLockedUntil: new Date(Date.now() + 700) } });
++    assert.equal(await getStoreAccessToken(await loadStore()), "access-3");
++  }],
++  ["idle stores are renewed before 90 days", async () => {
++    await ShopifyAppStore.updateOne({ shopDomain: SHOP }, { $set: { refreshTokenExpiresAt: new Date(Date.now() + 24 * HOUR) } });
++    await refreshIdleStores();
++    assert.equal(refreshes, 4);
++    await refreshIdleStores();
++    assert.equal(refreshes, 4, "renewed again needlessly");
++  }],
++  ["a dead refresh token asks for the merchant, then relinking works", async () => {
++    await expireAccess();
++    refreshMode = "invalid";
++    await assert.rejects(getStoreAccessToken(await loadStore()), /Open PingGo/);
++    refreshMode = "ok";
++    assert.equal(needsNewToken(await loadStore()), true);
++    await linkStore({ vendorUserId: VENDOR, shopDomain: SHOP, accessToken: "access-new", expiresIn: 3600, refreshToken: "refresh-new" });
++    assert.equal(await getStoreAccessToken(await loadStore()), "access-new");
++  }],
++  ["old tokens without an expiry still work and are flagged", async () => {
++    const { set, unset } = tokenUpdate({ accessToken: "legacy-token" });
++    await ShopifyAppStore.updateOne({ shopDomain: SHOP }, { $set: set, $unset: unset });
++    const store = await loadStore();
++    assert.equal(await getStoreAccessToken(store), "legacy-token");
++    assert.equal(needsNewToken(store), true);
++  }],
++  ["renewing a token doesn't pull automations from another store", async () => {
++    const other = await ShopifyAppAutomation.create({ vendorUserId: VENDOR, shopDomain: "b.myshopify.com", featureKey: "x", shopifyTopic: "orders/paid", name: "x", webhookId: new Types.ObjectId(), workflowId: "x", triggerId: "t" });
++    await linkStore({ vendorUserId: VENDOR, shopDomain: SHOP, accessToken: "access-again", expiresIn: 3600, refreshToken: "refresh-again" });
++    assert.equal((await ShopifyAppAutomation.findById(other._id))!.shopDomain, "b.myshopify.com");
++    await other.deleteOne();
++  }],
++  ["an unfinished checkout gets exactly one reminder", async () => {
++    const wf = await automation("cart-reminder", "checkouts/create");
++    await deliver("checkouts/create", checkout("c1", { customer: undefined }));
++    assert.equal(await runs(wf), 0, "sent as soon as the checkout opened");
++    await makeDue("c1");
++    await processAbandonedCheckouts();
++    assert.equal(await runs(wf), 0, "sent without a phone number");
++    await deliver("checkouts/update", checkout("c1"));
++    await processAbandonedCheckouts();
++    assert.equal(await runs(wf), 0, "sent before the wait was over");
++    await makeDue("c1");
++    await Promise.all([processAbandonedCheckouts(), processAbandonedCheckouts()]);
++    await deliver("checkouts/update", checkout("c1"));
++    await makeDue("c1");
++    await processAbandonedCheckouts();
++    assert.equal(await runs(wf), 1);
++  }],
++  ["a paid checkout gets none, in either delivery order", async () => {
++    const wf = (await ShopifyAppAutomation.findOne({ featureKey: "cart-reminder" }))!.workflowId;
++    await deliver("checkouts/create", checkout("c2"));
++    await deliver("orders/create", { id: 5, checkout_token: "c2" });
++    await deliver("orders/create", { id: 6, checkout_token: "c3" });
++    await deliver("checkouts/update", checkout("c3"));
++    await makeDue("c2");
++    await makeDue("c3");
++    await processAbandonedCheckouts();
++    assert.equal(await runs(wf), 1);
++  }],
++  ["ordering cancels follow-ups still waiting", async () => {
++    const wf = (await ShopifyAppAutomation.findOne({ featureKey: "cart-reminder" }))!.workflowId;
++    const log = (nodeId: string, status: string) => ({ logId: nodeId, nodeId, order: 1, scheduledAt: new Date(), status });
++    const make = (token: string) => WebhookFlowExecution_v2.collection.insertOne({ webhookId: wf, webhookFlowId: "f", vendorId: VENDOR, contactPhone: "1", isCompleted: false, incomingData: { input: { token } }, followUpLogs: [log("n1", "sent"), log("n2", "pending")] } as any);
++    await make("c4");
++    await make("c5");
++    await deliver("orders/create", { id: 7, checkout_token: "c4" });
++    const done: any = await WebhookFlowExecution_v2.findOne({ "incomingData.input.token": "c4" });
++    assert.equal(done.isCompleted, true);
++    assert.deepEqual(done.followUpLogs.map((l: any) => l.status), ["sent", "skipped"]);
++    assert.equal((await WebhookFlowExecution_v2.findOne({ "incomingData.input.token": "c5" }))!.isCompleted, false);
++  }],
++  ["the same shipment status runs once", async () => {
++    const wf = await automation("delivered", "fulfillments/update");
++    const p = (s: string) => ({ id: 9, order_id: 5, shipment_status: s });
++    await deliver("fulfillments/update", p("out_for_delivery"));
++    await deliver("fulfillments/update", p("delivered"));
++    const repeat = await deliver("fulfillments/update", p("delivered"));
++    assert.equal(repeat.reason, "shipment_status_unchanged");
++    assert.equal(await runs(wf), 2);
++  }],
++  ["customers/redact removes that customer only", async () => {
++    const wf = await automation("orders", "orders/create");
++    await deliver("orders/create", { id: 100, customer: { id: 77 } });
++    await deliver("orders/create", { id: 101, customer: { id: 88 } });
++    await deliver("checkouts/create", checkout("c6"));
++    await deliver("customers/redact", { customer: { id: 77 }, orders_to_redact: [5, 100] });
++    const left = await WorkflowRunModel_v2.find({ workflowId: wf });
++    assert.equal(left.filter((r: any) => r.triggerPayload.input.customer?.id === 88).length, 1);
++    assert.equal(left.filter((r: any) => r.triggerPayload.input.customer?.id === 77).length, 0);
++    assert.equal(await WorkflowRunModel_v2.countDocuments({ "triggerPayload.input.order_id": 5 }), 0, "shipping run kept");
++    assert.equal(await ShopifyAppCheckout.countDocuments({ "payload.customer.id": 77 }), 0);
++  }],
++  ["uninstall drops tokens, shop/redact drops everything", async () => {
++    await handleAppUninstalled(SHOP);
++    const store = await loadStore();
++    assert.equal(store.accessTokenEncrypted, undefined);
++    assert.equal(store.refreshTokenEncrypted, undefined);
++    await deliver("shop/redact", {});
++    for (const m of [ShopifyAppStore, ShopifyAppAutomation, ShopifyAppCheckout, WorkflowRunModel_v2, WebhookFlowExecution_v2] as any[]) {
++      assert.equal(await m.countDocuments({}), 0, m.modelName);
++    }
++  }],
++];
++
++(async () => {
++  assert.match(new URL(MONGO_URL).pathname, /test/, "Refusing to use a database whose name lacks 'test'");
++  await mongoose.connect(MONGO_URL);
++  await mongoose.connection.dropDatabase();
++  await Promise.all([ShopifyAppStore, ShopifyAppAutomation, ShopifyAppCheckout, ShopifyAppWebhookEvent].map((m: any) => m.syncIndexes()));
++  let failed = 0;
++  for (const [name, run] of tests) {
++    try {
++      await run();
++      console.log("ok   " + name);
++    } catch (err) {
++      failed += 1;
++      console.log("FAIL " + name, err);
++    }
++  }
++  await mongoose.connection.dropDatabase();
++  await mongoose.disconnect();
++  console.log(failed ? `${failed} FAILED` : "all passed");
++  process.exit(failed ? 1 : 0);
++})();
+diff --git a/pinggo-server/src/modules/dashboard/shopify-app/shopify-abandoned-checkout.service.ts b/pinggo-server/src/modules/dashboard/shopify-app/shopify-abandoned-checkout.service.ts
+new file mode 100644
+index 0000000..07fd394
+--- /dev/null
++++ b/pinggo-server/src/modules/dashboard/shopify-app/shopify-abandoned-checkout.service.ts
+@@ -0,0 +1,106 @@
++import { WebhookFlowExecution_v2 } from "../webhook-v2/webhook-flow-execution-report_v2/webhook-flow-execution-report.model";
++import { ABANDONED_AFTER_MS } from "./shopify-app.const";
++import { ShopifyAppCheckout } from "./shopify-app-checkout.model";
++import { normalizeShopifyPayload } from "./shopify-payload.normalizer";
++
++/**
++ * Shopify has no "checkout abandoned" event. `checkouts/create` fires as soon as
++ * a checkout opens, usually before there is a phone number and always before
++ * anyone has abandoned it. So checkouts are held here, and only one left
++ * untouched for ABANDONED_AFTER_MS with no order placed starts a reminder.
++ */
++
++const isDuplicateKey = (err: any) => err?.code === 11000;
++
++/** Records a checkout's latest state and restarts its wait. */
++export async function trackCheckout(shopDomain: string, payload: Record<string, any>) {
++  const token = String(payload.token ?? "");
++  if (!token) return "checkout without a token";
++  if (payload.completed_at) {
++    await completeCheckout(shopDomain, token, []);
++    return "checkout completed";
++  }
++
++  const changedAt = new Date(payload.updated_at ?? Date.now());
++  const now = Date.now();
++  try {
++    await ShopifyAppCheckout.updateOne(
++      // Only an open checkout, and only with something newer: Shopify doesn't
++      // deliver in order, and a late event must not reopen a finished one.
++      { shopDomain, token, status: "open", $or: [{ changedAt: { $lte: changedAt } }, { changedAt: { $exists: false } }] },
++      { $set: { payload, changedAt, dueAt: new Date(now + ABANDONED_AFTER_MS) } },
++      { upsert: true }
++    );
++    return "checkout is being watched";
++  } catch (err) {
++    if (isDuplicateKey(err)) return "checkout already finished or newer";
++    throw err;
++  }
++}
++
++/** An order was placed: no reminder, and no further follow-ups to one already sent. */
++export async function completeCheckout(shopDomain: string, token: string, workflowIds: string[]) {
++  await ShopifyAppCheckout.updateOne(
++    { shopDomain, token },
++    { $set: { status: "completed", payload: null }, $unset: { dueAt: 1 } },
++    { upsert: true }
++  ).catch((err) => {
++    // Lost a race to create it; it exists now.
++    if (!isDuplicateKey(err)) throw err;
++    return ShopifyAppCheckout.updateOne(
++      { shopDomain, token },
++      { $set: { status: "completed", payload: null }, $unset: { dueAt: 1 } }
++    );
++  });
++
++  if (workflowIds.length === 0) return;
++  await WebhookFlowExecution_v2.updateMany(
++    { webhookId: { $in: workflowIds }, isCompleted: false, "incomingData.input.token": token },
++    {
++      $set: {
++        isCompleted: true,
++        "followUpLogs.$[waiting].status": "skipped",
++        "followUpLogs.$[waiting].errorMessage": "The customer placed their order.",
++      },
++    },
++    { arrayFilters: [{ "waiting.status": "pending" }] }
++  );
++}
++
++export async function isCheckoutCompleted(shopDomain: string, token: string) {
++  return Boolean(await ShopifyAppCheckout.exists({ shopDomain, token, status: "completed" }));
++}
++
++/** Hands every abandoned checkout to `raise`, which must accept each one only once. */
++export async function collectAbandonedCheckouts(
++  raise: (shopDomain: string, token: string, payload: Record<string, any>) => Promise<void>,
++  limit = 50
++) {
++  const due = await ShopifyAppCheckout.find({ status: "open", dueAt: { $lte: new Date() } })
++    .sort({ dueAt: 1 })
++    .limit(limit);
++
++  for (const checkout of due) {
++    const { _id, shopDomain, token, dueAt } = checkout;
++    const payload = checkout.payload ?? {};
++    const phone = normalizeShopifyPayload(payload, { topic: "checkouts/create", shopDomain }).shopify.contact.phone;
++    if (!phone) {
++      // Nobody to message yet. A later update that adds a number starts the wait again.
++      await ShopifyAppCheckout.updateOne({ _id, dueAt }, { $unset: { dueAt: 1 } });
++      continue;
++    }
++    await raise(shopDomain, token, payload);
++    await ShopifyAppCheckout.updateOne(
++      { _id, status: "open" },
++      { $set: { status: "reminded", payload: null }, $unset: { dueAt: 1 } }
++    );
++  }
++}
++
++export async function forgetShopCheckouts(shopDomain: string) {
++  await ShopifyAppCheckout.deleteMany({ shopDomain });
++}
++
++export async function forgetCustomerCheckouts(shopDomain: string, customerId: unknown) {
++  await ShopifyAppCheckout.deleteMany({ shopDomain, "payload.customer.id": customerId });
++}
+diff --git a/pinggo-server/src/modules/dashboard/shopify-app/shopify-access-token.service.ts b/pinggo-server/src/modules/dashboard/shopify-app/shopify-access-token.service.ts
+new file mode 100644
+index 0000000..31dd9d0
+--- /dev/null
++++ b/pinggo-server/src/modules/dashboard/shopify-app/shopify-access-token.service.ts
+@@ -0,0 +1,198 @@
++import axios, { AxiosError } from "axios";
++import { ApiError } from "@/error/api-error";
++import { ShopifyAdminError } from "./shopify-admin.client";
++import { getShopifyAppClientId, getShopifyAppClientSecret } from "./shopify-app.config";
++import { ShopifyAppStore } from "./shopify-app-store.model";
++import { IShopifyAppStore } from "./shopify-app.interface";
++import { decryptAccessToken, encryptAccessToken, forgetAccessToken } from "./shopify-token.util";
++
++/**
++ * Stores' offline access tokens.
++ *
++ * Shopify requires them to expire: one lasts about an hour and comes with a
++ * refresh token good for 90 days, which is replaced every time it is used. Two
++ * workers refreshing the same store at once can leave one of them holding a
++ * token that is already dead, so a refresh takes a lock on the store first.
++ *
++ * https://shopify.dev/docs/apps/build/authentication-authorization/implement-token-exchange
++ */
++
++const REFRESH_EARLY_MS = 5 * 60_000;
++const LOCK_MS = 30_000;
++const REQUEST_TIMEOUT_MS = 15_000;
++const POLL_MS = 300;
++/** Renew an idle store's refresh token once it has less than this left. */
++const IDLE_REFRESH_MS = 30 * 24 * 60 * 60_000;
++
++const SECRETS = "+accessTokenEncrypted +refreshTokenEncrypted";
++
++export interface TokenGrant {
++  accessToken: string;
++  expiresIn?: number;
++  refreshToken?: string;
++  refreshTokenExpiresIn?: number;
++}
++
++/** The update that stores a grant, clearing whatever an older token left behind. */
++export function tokenUpdate(grant: TokenGrant) {
++  const now = Date.now();
++  const set: Record<string, unknown> = { accessTokenEncrypted: encryptAccessToken(grant.accessToken) };
++  const unset: Record<string, 1> = { refreshLockedUntil: 1 };
++
++  if (grant.expiresIn) set.accessTokenExpiresAt = new Date(now + grant.expiresIn * 1000);
++  else unset.accessTokenExpiresAt = 1;
++
++  if (grant.refreshToken) {
++    set.refreshTokenEncrypted = encryptAccessToken(grant.refreshToken);
++    set.refreshTokenExpiresAt = new Date(now + (grant.refreshTokenExpiresIn ?? 90 * 86_400) * 1000);
++  } else {
++    unset.refreshTokenEncrypted = 1;
++    unset.refreshTokenExpiresAt = 1;
++  }
++  return { set, unset };
++}
++
++/** True when only the merchant opening the app can give us a working token. */
++export function needsNewToken(store: IShopifyAppStore): boolean {
++  if (!store.accessTokenEncrypted || !store.accessTokenExpiresAt) return true;
++  return !store.refreshTokenExpiresAt || store.refreshTokenExpiresAt.getTime() <= Date.now();
++}
++
++const reopenApp = () =>
++  new ApiError(409, "PingGo's access to this Shopify store has expired. Open PingGo from your Shopify admin to renew it.");
++
++const isFresh = (store: IShopifyAppStore) =>
++  Boolean(store.accessTokenEncrypted) &&
++  // Tokens issued before expiry was required carry no date and still work.
++  (!store.accessTokenExpiresAt || store.accessTokenExpiresAt.getTime() - Date.now() > REFRESH_EARLY_MS);
++
++/** A working access token for the store, refreshed first when it is about to expire. */
++export async function getStoreAccessToken(store: IShopifyAppStore): Promise<string> {
++  if (isFresh(store)) return decryptAccessToken(store.accessTokenEncrypted!);
++
++  const deadline = Date.now() + LOCK_MS;
++  while (Date.now() < deadline) {
++    const now = new Date();
++    const locked = await ShopifyAppStore.findOneAndUpdate(
++      { _id: store._id, $or: [{ refreshLockedUntil: { $exists: false } }, { refreshLockedUntil: { $lte: now } }] },
++      { $set: { refreshLockedUntil: new Date(now.getTime() + LOCK_MS) } },
++      { new: true }
++    ).select(SECRETS);
++    if (locked) return refresh(locked);
++
++    // Another worker has it. Wait, then use what it stored.
++    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
++    const current = await ShopifyAppStore.findById(store._id).select(SECRETS);
++    if (!current || current.status !== "active") throw reopenApp();
++    if (isFresh(current)) return decryptAccessToken(current.accessTokenEncrypted!);
++  }
++  throw new ShopifyAdminError("Timed out waiting for the store's access token.", "NETWORK", true);
++}
++
++/** Refreshes a store this worker has locked. Always releases the lock. */
++async function refresh(store: IShopifyAppStore, force = false): Promise<string> {
++  const release = () =>
++    ShopifyAppStore.updateOne({ _id: store._id }, { $unset: { refreshLockedUntil: 1 } });
++
++  // Someone may have finished between our read and our lock.
++  if (!force && isFresh(store)) {
++    await release();
++    return decryptAccessToken(store.accessTokenEncrypted!);
++  }
++  if (!store.refreshTokenEncrypted) {
++    await release();
++    throw reopenApp();
++  }
++
++  const clientId = getShopifyAppClientId();
++  const clientSecret = getShopifyAppClientSecret();
++  if (!clientId || !clientSecret) {
++    await release();
++    throw new ApiError(500, "Shopify app is not configured on the server (SHOPIFY_APP_CLIENT_ID / SHOPIFY_APP_CLIENT_SECRET missing).");
++  }
++
++  try {
++    const { data } = await axios.post(
++      `https://${store.shopDomain}/admin/oauth/access_token`,
++      new URLSearchParams({
++        client_id: clientId,
++        client_secret: clientSecret,
++        grant_type: "refresh_token",
++        refresh_token: decryptAccessToken(store.refreshTokenEncrypted),
++      }).toString(),
++      {
++        headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
++        timeout: REQUEST_TIMEOUT_MS,
++      }
++    );
++    if (!data?.access_token || !data?.refresh_token) {
++      throw new ShopifyAdminError("Shopify returned an incomplete token.", "SERVER_ERROR", true);
++    }
++
++    const { set, unset } = tokenUpdate({
++      accessToken: data.access_token,
++      expiresIn: data.expires_in,
++      refreshToken: data.refresh_token,
++      refreshTokenExpiresIn: data.refresh_token_expires_in,
++    });
++    // Matching on the old refresh token: if the merchant reopened the app
++    // meanwhile, the token they brought replaces ours, not the other way round.
++    const saved = await ShopifyAppStore.updateOne(
++      { _id: store._id, refreshTokenEncrypted: store.refreshTokenEncrypted },
++      { $set: set, $unset: unset }
++    );
++    forgetAccessToken(store.accessTokenEncrypted);
++    forgetAccessToken(store.refreshTokenEncrypted);
++    if (saved.matchedCount === 0) {
++      const current = await ShopifyAppStore.findById(store._id).select(SECRETS);
++      if (current && isFresh(current)) return decryptAccessToken(current.accessTokenEncrypted!);
++      throw reopenApp();
++    }
++    return data.access_token;
++  } catch (err) {
++    if (err instanceof AxiosError) {
++      const status = err.response?.status;
++      if (status === 401 && err.response?.data?.error === "invalid_grant") {
++        // Final, says Shopify: only the merchant opening the app fixes it.
++        await ShopifyAppStore.updateOne(
++          { _id: store._id, refreshTokenEncrypted: store.refreshTokenEncrypted },
++          { $unset: { refreshTokenEncrypted: 1, refreshTokenExpiresAt: 1, refreshLockedUntil: 1 } }
++        );
++        throw reopenApp();
++      }
++      await release();
++      throw new ShopifyAdminError(
++        `Could not refresh the store's access token (${status ?? err.message}).`,
++        status ? "SERVER_ERROR" : "NETWORK",
++        !status || status === 429 || status >= 500,
++        status
++      );
++    }
++    if (!(err instanceof ApiError)) await release();
++    throw err;
++  }
++}
++
++/** Renews refresh tokens of stores with no other activity, before they lapse. */
++export async function refreshIdleStores(limit = 10) {
++  const now = new Date();
++  for (let i = 0; i < limit; i++) {
++    const store = await ShopifyAppStore.findOneAndUpdate(
++      {
++        status: "active",
++        refreshTokenExpiresAt: { $gt: now, $lte: new Date(now.getTime() + IDLE_REFRESH_MS) },
++        $or: [{ refreshLockedUntil: { $exists: false } }, { refreshLockedUntil: { $lte: now } }],
++      },
++      { $set: { refreshLockedUntil: new Date(Date.now() + LOCK_MS) } },
++      { new: true, sort: { refreshTokenExpiresAt: 1 } }
++    ).select(SECRETS);
++    if (!store) return;
++    try {
++      await refresh(store, true);
++    } catch (err) {
++      // Leave it for the next run rather than retrying the same store now.
++      console.error(`[shopify-app] Idle token refresh failed for ${store.shopDomain}:`, (err as Error)?.message);
++      return;
++    }
++  }
++}
+diff --git a/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-automation.service.ts b/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-automation.service.ts
+index 7fc0d89..4de56ff 100644
+--- a/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-automation.service.ts
++++ b/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-automation.service.ts
+@@ -12,10 +12,12 @@ import {
+   APP_UNINSTALLED_TOPIC,
+   LEGACY_PLUGIN_WEBHOOK_PREFIX,
+   SHOPIFY_APP_FOLDER_NAME,
++  topicsNeededFor,
+ } from "./shopify-app.const";
+ import { ShopifyAppAutomation } from "./shopify-app-automation.model";
+ import { IShopifyAppAutomation, IShopifyAppStore } from "./shopify-app.interface";
+-import { requireActiveStoreForVendor, storeAccessToken } from "./shopify-app-store.service";
++import { getStoreAccessToken } from "./shopify-access-token.service";
++import { requireActiveStoreForVendor } from "./shopify-app-store.service";
+ import { getEnabledTrigger } from "./shopify-app-trigger.service";
+ import { ensureWebhookSubscription, removeWebhookSubscription } from "./shopify-webhook-subscription.service";
+ 
+@@ -149,8 +151,8 @@ async function provisionWebhook(opts: {
+ }
+ 
+ async function ensureSubscriptions(store: IShopifyAppStore, topics: string[], callbackUrl: string) {
+-  const token = storeAccessToken(store);
+-  for (const topic of new Set([APP_UNINSTALLED_TOPIC, ...topics])) {
++  const token = await getStoreAccessToken(store);
++  for (const topic of new Set([APP_UNINSTALLED_TOPIC, ...topics.flatMap(topicsNeededFor)])) {
+     await ensureWebhookSubscription(store.shopDomain, token, topic, callbackUrl);
+   }
+ }
+@@ -253,21 +255,21 @@ export async function disableAutomation(opts: { vendorUserId: string; featureKey
+   });
+ 
+   async function removeSubscriptionIfUnused(automation: IShopifyAppAutomation) {
+-    const siblings = await ShopifyAppAutomation.find({
+-      shopDomain: automation.shopDomain,
+-      shopifyTopic: automation.shopifyTopic,
+-      _id: { $ne: automation._id },
+-    });
++    const siblings = await ShopifyAppAutomation.find({ shopDomain: automation.shopDomain, _id: { $ne: automation._id } });
+     const statuses = await webhookStatuses(siblings);
+-    if (siblings.some((s) => statuses.get(String(s.webhookId)) === "active")) return;
++    const stillNeeded = new Set(
++      siblings
++        .filter((s) => statuses.get(String(s.webhookId)) === "active")
++        .flatMap((s) => topicsNeededFor(s.shopifyTopic))
++    );
++    const unused = topicsNeededFor(automation.shopifyTopic).filter((topic) => !stillNeeded.has(topic));
++    if (unused.length === 0) return;
+ 
+     const store = await requireActiveStoreForVendor(vendorUserId);
+-    await removeWebhookSubscription(
+-      store.shopDomain,
+-      storeAccessToken(store),
+-      automation.shopifyTopic,
+-      resolveWebhookCallbackUrl(requestHost)
+-    );
++    const token = await getStoreAccessToken(store);
++    for (const topic of unused) {
++      await removeWebhookSubscription(store.shopDomain, token, topic, resolveWebhookCallbackUrl(requestHost));
++    }
+   }
+ }
+ 
+diff --git a/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-checkout.model.ts b/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-checkout.model.ts
+new file mode 100644
+index 0000000..c3eb39a
+--- /dev/null
++++ b/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-checkout.model.ts
+@@ -0,0 +1,38 @@
++import mongoose, { Schema, Types } from "mongoose";
++import { EVENT_RETENTION_SECONDS } from "./shopify-app.const";
++
++export interface IShopifyAppCheckout {
++  _id?: Types.ObjectId;
++  shopDomain: string;
++  token: string;
++  /** open → reminded, or completed as soon as an order is placed */
++  status: "open" | "reminded" | "completed";
++  /** When it counts as abandoned. Pushed back by every change the buyer makes. */
++  dueAt?: Date;
++  changedAt?: Date;
++  /** Latest checkout, dropped once it is no longer open */
++  payload?: Record<string, any> | null;
++}
++
++/** Checkouts in progress, held until they are paid for or abandoned. */
++const ShopifyAppCheckoutSchema = new Schema<IShopifyAppCheckout>(
++  {
++    shopDomain: { type: String, required: true, lowercase: true },
++    token: { type: String, required: true },
++    status: { type: String, enum: ["open", "reminded", "completed"], default: "open" },
++    dueAt: { type: Date },
++    changedAt: { type: Date },
++    payload: { type: Schema.Types.Mixed, default: null },
++  },
++  { timestamps: true }
++);
++
++ShopifyAppCheckoutSchema.index({ shopDomain: 1, token: 1 }, { unique: true });
++ShopifyAppCheckoutSchema.index({ status: 1, dueAt: 1 });
++ShopifyAppCheckoutSchema.index({ updatedAt: 1 }, { expireAfterSeconds: EVENT_RETENTION_SECONDS });
++
++export const ShopifyAppCheckout = mongoose.model<IShopifyAppCheckout>(
++  "ShopifyAppCheckout",
++  ShopifyAppCheckoutSchema,
++  "ShopifyAppCheckouts"
++);
+diff --git a/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-lifecycle.service.ts b/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-lifecycle.service.ts
+index 56ca3a8..4d3650a 100644
+--- a/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-lifecycle.service.ts
++++ b/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-lifecycle.service.ts
+@@ -7,7 +7,11 @@ import { ShopifyAppStore } from "./shopify-app-store.model";
+ import { ShopifyAppWebhookEvent } from "./shopify-app-webhook-event.model";
+ import { pauseAutomationsForShop, resyncStoreSubscriptions } from "./shopify-app-automation.service";
+ import { toStoreSummary } from "./shopify-app-store.service";
+-import { encryptAccessToken, forgetAccessToken } from "./shopify-token.util";
++import { TokenGrant, tokenUpdate } from "./shopify-access-token.service";
++import { forgetCustomerCheckouts, forgetShopCheckouts } from "./shopify-abandoned-checkout.service";
++import { forgetAccessToken } from "./shopify-token.util";
++import { WebhookFlowExecution_v2 } from "../webhook-v2/webhook-flow-execution-report_v2/webhook-flow-execution-report.model";
++import { WorkflowRunModel_v2 } from "../webhook-v2/workflow_v2/workflow-run.model";
+ 
+ /** Store install / uninstall / privacy-compliance lifecycle. */
+ 
+@@ -31,10 +35,9 @@ interface ShopQueryResponse {
+ export async function linkStore(opts: {
+   vendorUserId: string;
+   shopDomain: string;
+-  accessToken: string;
+   scope?: string;
+   requestHost?: string;
+-}) {
++} & TokenGrant) {
+   const shopDomain = opts.shopDomain.toLowerCase();
+   if (!SHOP_DOMAIN_REGEX.test(shopDomain)) throw new ApiError(400, "Invalid Shopify shop domain.");
+ 
+@@ -58,6 +61,9 @@ export async function linkStore(opts: {
+     await pauseAutomationsForShop(shopDomain, previous.vendorUserId);
+   }
+   forgetAccessToken(previous?.accessTokenEncrypted);
++  // The same account renewing its token, as opposed to installing the app.
++  const renewal = previous?.status === "active" && previous.vendorUserId === opts.vendorUserId;
++  const token = tokenUpdate(opts);
+ 
+   const store = await ShopifyAppStore.findOneAndUpdate(
+     { shopDomain },
+@@ -70,17 +76,18 @@ export async function linkStore(opts: {
+         currency: shop.currencyCode,
+         primaryDomainUrl: shop.primaryDomain?.url ?? `https://${shopDomain}`,
+         scope: opts.scope ?? "",
+-        accessTokenEncrypted: encryptAccessToken(opts.accessToken),
++        ...token.set,
+         status: "active",
+-        installedAt: new Date(),
++        ...(renewal ? {} : { installedAt: new Date() }),
+       },
+-      $unset: { uninstalledAt: 1 },
++      $unset: { ...token.unset, uninstalledAt: 1 },
+     },
+     { upsert: true, new: true }
+   ).select("+accessTokenEncrypted");
+ 
+-  // A vendor's automations follow their most recently linked store.
+-  await ShopifyAppAutomation.updateMany({ vendorUserId: opts.vendorUserId }, { $set: { shopDomain } });
++  // A vendor's automations follow their most recently linked store. Renewing a
++  // token isn't linking: it must not pull them over from another store.
++  if (!renewal) await ShopifyAppAutomation.updateMany({ vendorUserId: opts.vendorUserId }, { $set: { shopDomain } });
+ 
+   // Uninstalling deletes Shopify subscriptions, so re-create them on (re)install.
+   let subscriptionWarning: string | null = null;
+@@ -100,19 +107,41 @@ export async function handleAppUninstalled(shopDomain: string) {
+   forgetAccessToken(store.accessTokenEncrypted);
+   await ShopifyAppStore.updateOne(
+     { _id: store._id },
+-    { $set: { status: "uninstalled", uninstalledAt: new Date() }, $unset: { accessTokenEncrypted: 1 } }
++    {
++      $set: { status: "uninstalled", uninstalledAt: new Date() },
++      $unset: {
++        accessTokenEncrypted: 1,
++        accessTokenExpiresAt: 1,
++        refreshTokenEncrypted: 1,
++        refreshTokenExpiresAt: 1,
++        refreshLockedUntil: 1,
++      },
++    }
+   );
+   const paused = await pauseAutomationsForShop(shopDomain);
+   return { reason: `uninstalled; paused ${paused} automation(s)` };
+ }
+ 
++/** Workflows this app created for a shop: what its messages were sent through. */
++async function shopWorkflowIds(shopDomain: string) {
++  return (await ShopifyAppAutomation.find({ shopDomain }).select("workflowId")).map((a) => a.workflowId);
++}
++
+ /**
+- * Mandatory privacy webhooks. This module keeps only transient payloads
+- * (cleared after processing) and store metadata, which is what we purge here.
++ * Mandatory privacy webhooks.
++ *
++ * Covers what this app stores about a store's customers: event payloads, open
++ * checkouts, and the workflow runs and delivery reports of its automations
++ * (both keep the whole Shopify payload). It does not reach the merchant's own
++ * PingGo inbox and contacts, which are not specific to Shopify.
+  */
+ export async function handleComplianceTopic(topic: string, shopDomain: string, payload: Record<string, any>) {
+   switch (topic) {
+     case "shop/redact": {
++      const workflowIds = await shopWorkflowIds(shopDomain);
++      await WebhookFlowExecution_v2.deleteMany({ webhookId: { $in: workflowIds } });
++      await WorkflowRunModel_v2.deleteMany({ workflowId: { $in: workflowIds } });
++      await forgetShopCheckouts(shopDomain);
+       await ShopifyAppAutomation.deleteMany({ shopDomain });
+       await ShopifyAppWebhookEvent.deleteMany({ shopDomain, topic: { $ne: topic } });
+       await ShopifyAppStore.deleteOne({ shopDomain });
+@@ -120,16 +149,40 @@ export async function handleComplianceTopic(topic: string, shopDomain: string, p
+     }
+     case "customers/redact": {
+       const customerId = payload?.customer?.id;
+-      if (customerId !== undefined) {
+-        await ShopifyAppWebhookEvent.updateMany(
+-          { shopDomain, "payload.customer.id": customerId },
+-          { $set: { payload: null } }
+-        );
+-      }
+-      return { reason: "customer payloads redacted" };
++      const orderIds: unknown[] = Array.isArray(payload?.orders_to_redact) ? payload.orders_to_redact : [];
++      // Shipping and refund events name only the order, so match on either.
++      const matches = (prefix: string) => [
++        ...(customerId != null
++          ? [{ [`${prefix}.customer.id`]: customerId }, { [`${prefix}.shopify.customer.id`]: String(customerId) }]
++          : []),
++        ...(orderIds.length > 0
++          ? [
++              { [`${prefix}.order_id`]: { $in: orderIds } },
++              { [`${prefix}.shopify.order.id`]: { $in: orderIds.map(String) } },
++            ]
++          : []),
++      ];
++      if (matches("x").length === 0) return { reason: "nothing to redact" };
++
++      const workflowIds = await shopWorkflowIds(shopDomain);
++      await WebhookFlowExecution_v2.deleteMany({ webhookId: { $in: workflowIds }, $or: matches("incomingData.input") });
++      await WorkflowRunModel_v2.deleteMany({ workflowId: { $in: workflowIds }, $or: matches("triggerPayload.input") });
++      await ShopifyAppWebhookEvent.updateMany(
++        { shopDomain, topic: { $ne: topic }, $or: matches("payload") },
++        { $set: { payload: null } }
++      );
++      if (customerId != null) await forgetCustomerCheckouts(shopDomain, customerId);
++      return { reason: "customer data redacted" };
++    }
++    case "customers/data_request": {
++      // Answered by a person: the merchant needs the data within 30 days.
++      const requestId = payload?.data_request?.id ?? "unknown";
++      console.warn(
++        `[shopify-app] ACTION NEEDED: customer data request ${requestId} from ${shopDomain} ` +
++          `for customer ${payload?.customer?.id ?? "unknown"}. Send the merchant what we hold within 30 days.`
++      );
++      return { reason: `data request ${requestId}: needs a manual reply` };
+     }
+-    case "customers/data_request":
+-      return { reason: "no stored customer data beyond transient payloads" };
+     default:
+       return { reason: "unsupported compliance topic" };
+   }
+diff --git a/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-session.service.ts b/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-session.service.ts
+index 2200c21..c69fd53 100644
+--- a/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-session.service.ts
++++ b/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-session.service.ts
+@@ -2,6 +2,7 @@ import crypto from "crypto";
+ import jwt from "jsonwebtoken";
+ import { ApiError } from "@/error/api-error";
+ import User from "@/modules/user/user.model";
++import { needsNewToken } from "./shopify-access-token.service";
+ import { ShopifyAppStore } from "./shopify-app-store.model";
+ 
+ /**
+@@ -65,6 +66,8 @@ export interface MintedSession {
+   userId: string;
+   shopDomain: string;
+   expiresAt: string;
++  /** The app should send a new Shopify token while the merchant has it open. */
++  needsToken: boolean;
+ }
+ 
+ /**
+@@ -80,7 +83,7 @@ export async function mintVendorSession(shopDomain: string): Promise<MintedSessi
+ 
+   const store = await ShopifyAppStore.findOne({
+     shopDomain: shopDomain.toLowerCase().trim(),
+-  });
++  }).select("+accessTokenEncrypted");
+ 
+   if (!store) {
+     throw new ApiError(404, "This store is not connected to a PingGo account.");
+@@ -117,5 +120,6 @@ export async function mintVendorSession(shopDomain: string): Promise<MintedSessi
+     userId: String(user._id),
+     shopDomain: store.shopDomain,
+     expiresAt: new Date(Date.now() + expiresInSeconds * 1000).toISOString(),
++    needsToken: needsNewToken(store),
+   };
+ }
+diff --git a/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-store.model.ts b/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-store.model.ts
+index 5b71a36..e9b83fe 100644
+--- a/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-store.model.ts
++++ b/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-store.model.ts
+@@ -18,6 +18,10 @@ const ShopifyAppStoreSchema = new Schema<IShopifyAppStore>(
+     primaryDomainUrl: { type: String },
+     scope: { type: String },
+     accessTokenEncrypted: { type: String, select: false },
++    accessTokenExpiresAt: { type: Date },
++    refreshTokenEncrypted: { type: String, select: false },
++    refreshTokenExpiresAt: { type: Date },
++    refreshLockedUntil: { type: Date },
+     status: { type: String, enum: ["active", "uninstalled"], default: "active", index: true },
+     installedAt: { type: Date },
+     uninstalledAt: { type: Date },
+diff --git a/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-store.service.ts b/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-store.service.ts
+index 9a81c3b..9e28d0a 100644
+--- a/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-store.service.ts
++++ b/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-store.service.ts
+@@ -1,7 +1,6 @@
+ import { ApiError } from "@/error/api-error";
+ import { ShopifyAppStore } from "./shopify-app-store.model";
+ import { IShopifyAppStore } from "./shopify-app.interface";
+-import { decryptAccessToken } from "./shopify-token.util";
+ 
+ /** Read helpers for linked stores. Tokens are only selected when explicitly needed. */
+ 
+@@ -43,10 +42,3 @@ export async function requireActiveStoreForVendor(vendorUserId: string) {
+   }
+   return store;
+ }
+-
+-export function storeAccessToken(store: IShopifyAppStore): string {
+-  if (!store.accessTokenEncrypted) {
+-    throw new ApiError(409, "The Shopify store has no access token. Reinstall the app.");
+-  }
+-  return decryptAccessToken(store.accessTokenEncrypted);
+-}
+diff --git a/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-webhook-event.model.ts b/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-webhook-event.model.ts
+index db23554..f6941ae 100644
+--- a/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-webhook-event.model.ts
++++ b/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-webhook-event.model.ts
+@@ -26,6 +26,8 @@ const ShopifyAppWebhookEventSchema = new Schema<IShopifyAppWebhookEvent>(
+     eventId: { type: String },
+     shopDomain: { type: String, required: true, lowercase: true, index: true },
+     topic: { type: String, required: true },
++    source: { type: String, enum: ["shopify", "abandoned"], default: "shopify" },
++    stateKey: { type: String },
+     apiVersion: { type: String },
+     triggeredAt: { type: String },
+     status: {
+@@ -45,6 +47,7 @@ const ShopifyAppWebhookEventSchema = new Schema<IShopifyAppWebhookEvent>(
+ );
+ 
+ ShopifyAppWebhookEventSchema.index({ status: 1, nextAttemptAt: 1 });
++ShopifyAppWebhookEventSchema.index({ shopDomain: 1, stateKey: 1 }, { partialFilterExpression: { stateKey: { $exists: true } } });
+ ShopifyAppWebhookEventSchema.index({ createdAt: 1 }, { expireAfterSeconds: EVENT_RETENTION_SECONDS });
+ 
+ export const ShopifyAppWebhookEvent = mongoose.model<IShopifyAppWebhookEvent>(
+diff --git a/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-webhook.job.ts b/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-webhook.job.ts
+index 430f24d..9a0fe42 100644
+--- a/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-webhook.job.ts
++++ b/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-webhook.job.ts
+@@ -1,15 +1,26 @@
+ import type Agenda from "agenda";
+-import { processPendingEvents } from "./shopify-app-webhook.service";
++import { refreshIdleStores } from "./shopify-access-token.service";
++import { processAbandonedCheckouts, processPendingEvents } from "./shopify-app-webhook.service";
+ 
+ export const SHOPIFY_APP_EVENTS_JOB = "process shopify app webhook events";
+ 
+-/** Recovers Shopify events that failed or were interrupted (called once agenda is started). */
++/**
++ * Recovers Shopify events that failed or were interrupted, starts abandoned
++ * checkout reminders and keeps idle stores' tokens alive (called once agenda is
++ * started). Each part runs even when another fails.
++ */
+ export async function registerShopifyAppWebhookJob(agenda: Agenda) {
+   agenda.define(SHOPIFY_APP_EVENTS_JOB, { concurrency: 1, lockLifetime: 5 * 60_000 }, async () => {
+-    try {
+-      const count = await processPendingEvents();
+-    } catch (err) {
+-      console.error("[shopify-app] Pending event recovery failed", err);
++    for (const [name, run] of [
++      ["Pending event recovery", processPendingEvents],
++      ["Abandoned checkout reminders", processAbandonedCheckouts],
++      ["Idle token refresh", refreshIdleStores],
++    ] as const) {
++      try {
++        await run();
++      } catch (err) {
++        console.error(`[shopify-app] ${name} failed`, err);
++      }
+     }
+   });
+   await agenda.every("2 minutes", SHOPIFY_APP_EVENTS_JOB);
+diff --git a/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-webhook.service.ts b/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-webhook.service.ts
+index 2cc288b..72f575a 100644
+--- a/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-webhook.service.ts
++++ b/pinggo-server/src/modules/dashboard/shopify-app/shopify-app-webhook.service.ts
+@@ -9,6 +9,7 @@ import {
+   EVENT_PICKUP_GRACE_MS,
+   EVENT_RETRY_BASE_DELAY_MS,
+   EVENT_STALE_LOCK_MS,
++  isCheckoutTopic,
+ } from "./shopify-app.const";
+ import { ShopifyAppAutomation } from "./shopify-app-automation.model";
+ import { ShopifyAppStore } from "./shopify-app-store.model";
+@@ -19,7 +20,13 @@ import {
+   IShopifyAppWebhookEvent,
+ } from "./shopify-app.interface";
+ import { handleAppUninstalled, handleComplianceTopic } from "./shopify-app-lifecycle.service";
+-import { storeAccessToken } from "./shopify-app-store.service";
++import { getStoreAccessToken } from "./shopify-access-token.service";
++import {
++  collectAbandonedCheckouts,
++  completeCheckout,
++  isCheckoutCompleted,
++  trackCheckout,
++} from "./shopify-abandoned-checkout.service";
+ import { fetchOrderEnrichment } from "./shopify-order-enrichment.service";
+ import { IOrderEnrichment, needsOrderEnrichment, normalizeShopifyPayload } from "./shopify-payload.normalizer";
+ 
+@@ -42,16 +49,27 @@ export interface IncomingEventInput {
+   eventId?: string;
+   shopDomain: string;
+   topic: string;
++  source?: "shopify" | "abandoned";
+   apiVersion?: string;
+   triggeredAt?: string;
+   payload: Record<string, any>;
+ }
+ 
++/**
++ * Shopify sends `fulfillments/update` for any change to a shipment, so the same
++ * "delivered" can arrive several times. Naming the state lets us act on it once.
++ */
++function stateKeyOf(topic: string, payload: Record<string, any>): string | undefined {
++  if (topic !== "fulfillments/update" || !payload.id) return undefined;
++  return `fulfillment:${payload.id}:${payload.shipment_status ?? ""}`;
++}
++
+ export async function recordIncomingEvent(input: IncomingEventInput) {
+   try {
+     const event = await ShopifyAppWebhookEvent.create({
+       ...input,
+       shopDomain: input.shopDomain.toLowerCase(),
++      stateKey: stateKeyOf(input.topic, input.payload),
+       status: "received",
+       attempts: 0,
+     });
+@@ -159,13 +177,41 @@ async function handleEvent(event: IShopifyAppWebhookEvent): Promise<{ status: "p
+   if (!store || store.status !== "active") return { status: "ignored", reason: "store_not_linked" };
+   await ShopifyAppStore.updateOne({ _id: store._id }, { $set: { lastWebhookAt: new Date() } });
+ 
+-  const automations = await ShopifyAppAutomation.find({ shopDomain, shopifyTopic: topic, vendorUserId: store.vendorUserId });
++  const checkoutAutomations =
++    isCheckoutTopic(topic) || topic === "orders/create"
++      ? await ShopifyAppAutomation.find({ shopDomain, shopifyTopic: /^checkouts\//, vendorUserId: store.vendorUserId })
++      : [];
++
++  if (isCheckoutTopic(topic) && event.source !== "abandoned") {
++    if (checkoutAutomations.length === 0) return { status: "ignored", reason: "no_automations_for_topic" };
++    return { status: "processed", reason: await trackCheckout(shopDomain, payload) };
++  }
++  if (event.source === "abandoned" && (await isCheckoutCompleted(shopDomain, String(payload.token)))) {
++    return { status: "ignored", reason: "order_placed" };
++  }
++  if (topic === "orders/create" && payload.checkout_token && checkoutAutomations.length > 0) {
++    await completeCheckout(shopDomain, String(payload.checkout_token), checkoutAutomations.map((a) => a.workflowId));
++  }
++
++  const automations = isCheckoutTopic(topic)
++    ? checkoutAutomations
++    : await ShopifyAppAutomation.find({ shopDomain, shopifyTopic: topic, vendorUserId: store.vendorUserId });
+   if (automations.length === 0) return { status: "ignored", reason: "no_automations_for_topic" };
+ 
++  if (event.stateKey) {
++    const repeat = await ShopifyAppWebhookEvent.exists({
++      _id: { $ne: event._id },
++      shopDomain,
++      stateKey: event.stateKey,
++      "results.0": { $exists: true },
++    });
++    if (repeat) return { status: "ignored", reason: "shipment_status_unchanged" };
++  }
++
+   let enrichment: IOrderEnrichment | undefined;
+   if (needsOrderEnrichment(topic, payload)) {
+     try {
+-      enrichment = await fetchOrderEnrichment(shopDomain, storeAccessToken(store), payload.order_id);
++      enrichment = await fetchOrderEnrichment(shopDomain, await getStoreAccessToken(store), payload.order_id);
+     } catch (err) {
+       // Transient Shopify failures are worth a retry (nothing dispatched yet); permission gaps are not.
+       if (err instanceof ShopifyAdminError && err.retryable && event.attempts < EVENT_MAX_ATTEMPTS) {
+@@ -245,3 +291,19 @@ export async function processPendingEvents(limit = 50) {
+   }
+   return pending.length;
+ }
++
++/** Starts a reminder for each checkout that has just become abandoned. */
++export async function processAbandonedCheckouts() {
++  await collectAbandonedCheckouts(async (shopDomain, token, payload) => {
++    const { eventId } = await recordIncomingEvent({
++      // Unique per checkout, so a crash or a second worker can't send it twice.
++      webhookId: `abandoned:${shopDomain}:${token}`,
++      shopDomain,
++      topic: "checkouts/create",
++      source: "abandoned",
++      triggeredAt: new Date().toISOString(),
++      payload,
++    });
++    if (eventId) await processEvent(eventId);
++  });
++}
+diff --git a/pinggo-server/src/modules/dashboard/shopify-app/shopify-app.config.ts b/pinggo-server/src/modules/dashboard/shopify-app/shopify-app.config.ts
+index d4fc907..d25ffc4 100644
+--- a/pinggo-server/src/modules/dashboard/shopify-app/shopify-app.config.ts
++++ b/pinggo-server/src/modules/dashboard/shopify-app/shopify-app.config.ts
+@@ -13,6 +13,11 @@ export function getShopifyAppClientSecret(): string | undefined {
+   return process.env.SHOPIFY_APP_CLIENT_SECRET || undefined;
+ }
+ 
++/** Client ID of the Shopify app — needed to refresh stores' access tokens. */
++export function getShopifyAppClientId(): string | undefined {
++  return process.env.SHOPIFY_APP_CLIENT_ID || undefined;
++}
++
+ /** Master key used to encrypt merchants' offline access tokens at rest. */
+ export function requireTokenEncryptionKey(): string {
+   const key = process.env.SHOPIFY_APP_TOKEN_ENCRYPTION_KEY;
+diff --git a/pinggo-server/src/modules/dashboard/shopify-app/shopify-app.const.ts b/pinggo-server/src/modules/dashboard/shopify-app/shopify-app.const.ts
+index a346d3f..3206f08 100644
+--- a/pinggo-server/src/modules/dashboard/shopify-app/shopify-app.const.ts
++++ b/pinggo-server/src/modules/dashboard/shopify-app/shopify-app.const.ts
+@@ -29,6 +29,14 @@ export const COMPLIANCE_TOPICS = [
+   "shop/redact",
+ ] as const;
+ 
++/** How long a checkout must sit untouched before it counts as abandoned. */
++export const ABANDONED_AFTER_MS = 30 * 60_000;
++export const isCheckoutTopic = (topic: string) => topic.startsWith("checkouts/");
++
++/** Shopify topics an automation needs. Knowing a checkout was abandoned takes three. */
++export const topicsNeededFor = (topic: string): string[] =>
++  isCheckoutTopic(topic) ? ["checkouts/create", "checkouts/update", "orders/create"] : [topic];
++
+ /** Webhook headers sent by Shopify (Express lower-cases header names). */
+ export const SHOPIFY_HEADERS = {
+   hmac: "x-shopify-hmac-sha256",
+diff --git a/pinggo-server/src/modules/dashboard/shopify-app/shopify-app.interface.ts b/pinggo-server/src/modules/dashboard/shopify-app/shopify-app.interface.ts
+index f458274..4bb6478 100644
+--- a/pinggo-server/src/modules/dashboard/shopify-app/shopify-app.interface.ts
++++ b/pinggo-server/src/modules/dashboard/shopify-app/shopify-app.interface.ts
+@@ -18,6 +18,13 @@ export interface IShopifyAppStore {
+   scope?: string;
+   /** AES-256-GCM encrypted offline access token (never returned by the API) */
+   accessTokenEncrypted?: string;
++  /** Absent on tokens from before Shopify required them to expire. */
++  accessTokenExpiresAt?: Date;
++  /** Encrypted like the access token. Replaced on every refresh. */
++  refreshTokenEncrypted?: string;
++  refreshTokenExpiresAt?: Date;
++  /** Held by the one worker refreshing this store's token. */
++  refreshLockedUntil?: Date;
+   status: ShopifyAppStoreStatus;
+   installedAt?: Date;
+   uninstalledAt?: Date;
+@@ -78,6 +85,10 @@ export interface IShopifyAppWebhookEvent {
+   eventId?: string;
+   shopDomain: string;
+   topic: string;
++  /** "abandoned" when raised by us for a checkout nobody finished, not sent by Shopify. */
++  source?: "shopify" | "abandoned";
++  /** Identifies the state a delivery reports, to spot repeats of the same one. */
++  stateKey?: string;
+   apiVersion?: string;
+   triggeredAt?: string;
+   status: ShopifyAppEventStatus;
+diff --git a/pinggo-server/src/modules/dashboard/shopify-app/shopify-app.validation.ts b/pinggo-server/src/modules/dashboard/shopify-app/shopify-app.validation.ts
+index 533b766..3f93af6 100644
+--- a/pinggo-server/src/modules/dashboard/shopify-app/shopify-app.validation.ts
++++ b/pinggo-server/src/modules/dashboard/shopify-app/shopify-app.validation.ts
+@@ -5,6 +5,10 @@ export const zLinkStore = z.object({
+   shopDomain: z.string().trim().regex(SHOP_DOMAIN_REGEX, "Invalid Shopify shop domain"),
+   accessToken: z.string().trim().min(10),
+   scope: z.string().trim().optional(),
++  // Sent for expiring tokens. Lifetimes are in seconds, as Shopify returns them.
++  expiresIn: z.number().int().positive().optional(),
++  refreshToken: z.string().trim().min(5).optional(),
++  refreshTokenExpiresIn: z.number().int().positive().optional(),
+ });
+ 
+ export const zFeatureKey = z.string().regex(FEATURE_KEY_REGEX, "Invalid feature key");
+diff --git a/pinggo-server/src/modules/dashboard/shopify-webhook-definition/shopify-webhook-definition.seed.ts b/pinggo-server/src/modules/dashboard/shopify-webhook-definition/shopify-webhook-definition.seed.ts
+index cb8330c..d60c478 100644
+--- a/pinggo-server/src/modules/dashboard/shopify-webhook-definition/shopify-webhook-definition.seed.ts
++++ b/pinggo-server/src/modules/dashboard/shopify-webhook-definition/shopify-webhook-definition.seed.ts
+@@ -185,6 +185,26 @@ const DEFAULT_DEFINITIONS = [
+             ],
+         },
+     },
++    {
++        name: "Fulfillment Updated",
++        shopifyTopic: "fulfillments/update",
++        description: "Triggered when a shipment changes, such as out for delivery or delivered.",
++        examplePayload: {
++            id: 123456,
++            order_id: 820982911946154500,
++            status: "success",
++            tracking_company: "DHL",
++            tracking_number: "TRK123456",
++            tracking_url: "https://www.dhl.com/track/TRK123456",
++            shipment_status: "delivered",
++            line_items: [
++                {
++                    title: "Product Name",
++                    quantity: 1,
++                },
++            ],
++        },
++    },
+     {
+         name: "Refund Created",
+         shopifyTopic: "refunds/create",

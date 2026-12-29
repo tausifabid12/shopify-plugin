@@ -3,6 +3,7 @@
 import * as React from "react"
 import { FileText, RefreshCw } from "lucide-react"
 
+import { EmptyState } from "@/components/pg-kit"
 import { PinggoButton } from "@/components/pinggo-link"
 import { Button } from "@/components/ui/button"
 import { PINGGO_PATHS } from "@/lib/pinggo-handoff"
@@ -32,44 +33,26 @@ export function TemplatesEmptyState({ className }: { className?: string }) {
   }, [reload])
 
   return (
-    <div
-      className={cn(
-        "flex flex-col items-center gap-3 rounded-xl border border-dashed border-border bg-muted/30 px-5 py-7 text-center",
-        className
-      )}
-    >
-      <div className="flex size-10 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
-        <FileText className="size-[18px]" />
-      </div>
-
-      <div className="flex flex-col gap-1">
-        <p className="text-sm font-semibold text-foreground">
-          No approved templates yet
-        </p>
-        <p className="max-w-sm text-[13px] leading-relaxed text-muted-foreground">
-          WhatsApp only delivers messages built from templates Meta has approved.
-          Create your first one in PingGo web — once it&apos;s approved it shows
-          up here automatically.
-        </p>
-      </div>
-
-      <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
-        <PinggoButton path={PINGGO_PATHS.createTemplate}>
-          Create a template
-        </PinggoButton>
-        <Button
-          variant="ghost"
-          size="lg"
-          onClick={handleRefresh}
-          disabled={refreshing}
-        >
-          <RefreshCw
-            data-icon="inline-start"
-            className={cn(refreshing && "animate-spin")}
-          />
-          {refreshing ? "Checking…" : "Check again"}
-        </Button>
-      </div>
+    <div className={cn("rounded-[18px] border border-dashed border-emerald-500/25 bg-[#f7fbf9]", className)}>
+      <EmptyState
+        icon={FileText}
+        title="No approved templates yet"
+        actions={
+          <>
+            <PinggoButton path={PINGGO_PATHS.createTemplate}>
+              Create a template
+            </PinggoButton>
+            <Button variant="outline" size="lg" onClick={handleRefresh} disabled={refreshing}>
+              <RefreshCw data-icon="inline-start" className={cn(refreshing && "animate-spin")} />
+              {refreshing ? "Checking…" : "Check again"}
+            </Button>
+          </>
+        }
+      >
+        WhatsApp only delivers messages built from templates Meta has approved.
+        Create your first one in PingGo web — once it&apos;s approved it shows up
+        here automatically.
+      </EmptyState>
     </div>
   )
 }

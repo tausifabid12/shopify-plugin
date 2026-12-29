@@ -1,6 +1,8 @@
 import Link from "next/link"
 import { AlertTriangle, ArrowLeft, Loader2, Save } from "lucide-react"
 
+import { PG_PRIMARY, PG_SECONDARY, StatusPill } from "@/components/pg-kit"
+
 export function AutomationSaveBar({
   saving,
   saveError,
@@ -15,10 +17,10 @@ export function AutomationSaveBar({
   onSave: () => void
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
+    <div className="pg-glass sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 px-4 py-3">
       <Link
         href="/dashboard/whatsapp"
-        className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-muted/50"
+        className={PG_SECONDARY}
       >
         <ArrowLeft className="size-4" />
         Cancel
@@ -31,12 +33,12 @@ export function AutomationSaveBar({
             {saveError}
           </p>
         )}
-        {saved && !saveError && <p className="text-sm text-primary">Saved successfully</p>}
+        {saved && !saveError && <StatusPill tone="success">Saved</StatusPill>}
         <button
           type="button"
           onClick={onSave}
           disabled={saving || disabled}
-          className="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
+          className={PG_PRIMARY}
         >
           {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
           {saving ? "Saving…" : "Save automation"}

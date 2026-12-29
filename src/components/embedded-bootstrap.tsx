@@ -3,18 +3,18 @@
 import * as React from "react"
 import { useRouter } from "next/navigation"
 
+import { PinggoAuthForm, type AuthSubmit } from "@/components/pinggo-auth-form"
+
 /**
- * Establishes the PingGo session when the app is running inside the Shopify
- * admin iframe.
+ * First screen inside the Shopify admin iframe.
  *
- * Runs once on load, before the dashboard is reachable: the iframe has no
- * cookie yet, so it asks App Bridge for a session token, trades it for one at
- * `/api/shopify/session`, and then navigates on.
+ * Trades Shopify's ID token for a PingGo session at `/api/shopify/session` and
+ * moves on to the dashboard. When the store isn't linked to a PingGo account
+ * yet, the sign-in form appears right here and links it.
  *
- * Token source order matters. The `id_token` Shopify puts in the URL is already
- * there on first paint, so it is tried first and saves a round trip — but it
- * goes stale in about a minute, so a reloaded tab falls back to asking App
- * Bridge for a fresh one.
+ * The `id_token` in the URL is tried first because it is there on first paint,
+ * but it goes stale within a minute, so App Bridge is asked for a fresh one
+ * when it is refused.
  */
 
 declare global {
@@ -23,116 +23,137 @@ declare global {
   }
 }
 
-type Phase = "connecting" | "not_linked" | "error"
+type Phase = "connecting" | "sign_in" | "error"
+
+const NO_APP_BRIDGE =
+  "Couldn't reach Shopify. Reload the page, or open PingGo again from your Shopify admin."
+
+/** Waits for App Bridge, which loads from Shopify's CDN. */
+async function appBridgeToken(timeoutMs = 8000): Promise<string | null> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (typeof window.shopify?.idToken === "function") {
+      try {
+        return await window.shopify.idToken()
+      } catch {
+        return null
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150))
+  }
+  return null
+}
+
+async function post(path: string, body: unknown) {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+  const json = (await res.json().catch(() => ({}))) as {
+    message?: string
+    error?: string
+    mode?: "login" | "register"
+  }
+  return { status: res.status, json }
+}
 
 export function EmbeddedBootstrap({
   urlIdToken,
   shop,
+  next,
+  switchAccount = false,
 }: {
   urlIdToken?: string
   shop?: string
+  /** Where to go once connected. Already validated as a path in this app. */
+  next: string
+  /** Go straight to the sign-in form, to link a different PingGo account. */
+  switchAccount?: boolean
 }) {
   const router = useRouter()
-  const [phase, setPhase] = React.useState<Phase>("connecting")
+  const [phase, setPhase] = React.useState<Phase>(
+    switchAccount ? "sign_in" : "connecting"
+  )
   const [message, setMessage] = React.useState<string>()
 
   // Guards against React's development double-invoke firing the exchange twice.
   const started = React.useRef(false)
 
   React.useEffect(() => {
-    if (started.current) return
+    if (started.current || switchAccount) return
     started.current = true
 
-    let cancelled = false
+    async function connect() {
+      let result = urlIdToken
+        ? await post("/api/shopify/session", { idToken: urlIdToken })
+        : null
 
-    /** Waits for App Bridge, which loads asynchronously from Shopify's CDN. */
-    async function appBridgeToken(timeoutMs = 8000): Promise<string | null> {
-      const deadline = Date.now() + timeoutMs
-      while (Date.now() < deadline) {
-        if (typeof window.shopify?.idToken === "function") {
-          try {
-            return await window.shopify.idToken()
-          } catch {
-            return null
-          }
-        }
-        await new Promise((resolve) => setTimeout(resolve, 150))
-      }
-      return null
-    }
-
-    async function exchange(token: string) {
-      const res = await fetch("/api/shopify/session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idToken: token }),
-      })
-      return { status: res.status, body: await res.json().catch(() => ({})) }
-    }
-
-    async function run() {
-      try {
-        // 1. The token already in the URL, if Shopify put one there.
-        if (urlIdToken) {
-          const first = await exchange(urlIdToken)
-          if (cancelled) return
-          if (first.status === 200) {
-            router.replace("/dashboard")
-            return
-          }
-          if (first.status === 409) {
-            setPhase("not_linked")
-            setMessage(first.body?.message)
-            return
-          }
-          // 401 means stale — fall through and ask for a fresh one.
-        }
-
-        // 2. A fresh token from App Bridge.
+      if (!result || result.status === 401) {
         const fresh = await appBridgeToken()
-        if (cancelled) return
-
         if (!fresh) {
+          setMessage(NO_APP_BRIDGE)
           setPhase("error")
-          setMessage(
-            "Couldn't reach Shopify App Bridge. Reload the page, or open PingGo again from your Shopify admin."
-          )
           return
         }
+        result = await post("/api/shopify/session", { idToken: fresh })
+      }
 
-        const second = await exchange(fresh)
-        if (cancelled) return
-
-        if (second.status === 200) {
-          router.replace("/dashboard")
-          return
-        }
-        if (second.status === 409) {
-          setPhase("not_linked")
-          setMessage(second.body?.message)
-          return
-        }
-
+      if (result.status === 200) {
+        router.replace(next)
+      } else if (result.status === 409) {
+        setPhase("sign_in")
+      } else {
+        setMessage(result.json.message || "Could not start your PingGo session.")
         setPhase("error")
-        setMessage(second.body?.message || "Could not start your PingGo session.")
-      } catch {
-        if (!cancelled) {
-          setPhase("error")
-          setMessage("Something went wrong connecting to PingGo.")
-        }
       }
     }
 
-    void run()
-    return () => {
-      cancelled = true
+    connect().catch(() => {
+      setMessage("Something went wrong connecting to PingGo.")
+      setPhase("error")
+    })
+  }, [urlIdToken, next, switchAccount, router])
+
+  const submit: AuthSubmit = async (mode, fields) => {
+    const idToken = await appBridgeToken()
+    if (!idToken) return { mode, error: NO_APP_BRIDGE }
+    try {
+      const { status, json } = await post("/api/shopify/connect", { idToken, mode, fields })
+      if (status !== 200) {
+        return {
+          mode: json.mode ?? mode,
+          error: json.error || "Could not connect your store. Please try again.",
+        }
+      }
+    } catch {
+      return { mode, error: "Something went wrong connecting to PingGo." }
     }
-  }, [urlIdToken, router])
+    router.replace(next)
+  }
+
+  if (phase === "sign_in") {
+    return (
+      <div className="flex min-h-svh items-center justify-center bg-[#f6f6f7] px-4 py-10">
+        <div className="w-full max-w-110">
+          <h1 className="text-xl font-semibold text-foreground">
+            {switchAccount ? "Link a different PingGo account" : "Connect your PingGo account"}
+          </h1>
+          <p className="mt-1 mb-6 text-sm text-muted-foreground">
+            Sign in or create an account to link it to{" "}
+            <span className="font-medium text-foreground">{shop ?? "this store"}</span>.
+            PingGo sends your store&apos;s WhatsApp messages.
+          </p>
+          <PinggoAuthForm submit={submit} />
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="flex min-h-svh items-center justify-center bg-[#f6f6f7] px-4">
       <div className="w-full max-w-md rounded-xl border border-border bg-white px-6 py-8 text-center shadow-sm">
-        {phase === "connecting" && (
+        {phase === "connecting" ? (
           <>
             <Spinner />
             <p className="mt-4 text-sm font-medium text-foreground">
@@ -142,43 +163,7 @@ export function EmbeddedBootstrap({
               This only takes a moment.
             </p>
           </>
-        )}
-
-        {phase === "not_linked" && (
-          <>
-            <h1 className="text-[17px] font-semibold text-foreground">
-              Finish connecting your store
-            </h1>
-            <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
-              {message ??
-                "This store isn't linked to a PingGo account yet."}{" "}
-              Sign in to PingGo once to link it — after that the app opens
-              straight into your dashboard here.
-            </p>
-            {/*
-              Opened in a new top-level tab on purpose. Signing in and granting
-              access both need a first-party context: Shopify's consent screen
-              refuses to be framed, and the sign-in cookie wouldn't stick here.
-            */}
-            <a
-              href={
-                shop
-                  ? `/api/auth?shop=${encodeURIComponent(shop)}`
-                  : "/"
-              }
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-5 inline-flex h-9 items-center justify-center rounded-lg bg-[#008060] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#006e52]"
-            >
-              Sign in &amp; link store
-            </a>
-            <p className="mt-3 text-[12px] text-muted-foreground">
-              Come back to this tab once you&apos;re done and reload.
-            </p>
-          </>
-        )}
-
-        {phase === "error" && (
+        ) : (
           <>
             <h1 className="text-[17px] font-semibold text-foreground">
               Couldn&apos;t connect

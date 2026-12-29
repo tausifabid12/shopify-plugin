@@ -50,7 +50,7 @@ export function RecentActivityCard({ automation }: { automation: IShopifyAutomat
   }, [apiKey, automation.workflowId, refreshKey])
 
   return (
-    <div className="rounded-xl border border-border bg-card shadow-[0_1px_3px_0_rgb(0,0,0,0.06)]">
+    <div className="pg-card">
       <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
         <div className="flex items-center gap-2">
           <Activity className="size-4 text-muted-foreground" />

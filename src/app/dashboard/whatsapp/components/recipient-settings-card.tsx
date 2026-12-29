@@ -28,7 +28,7 @@ export function RecipientSettingsCard({
   const selectedSender = senders.find((s) => s.phone.phoneNumberId === draft.phoneNumberId)
 
   return (
-    <div className="grid gap-4 rounded-xl border border-border bg-card px-4 py-3 shadow-[0_1px_3px_0_rgb(0,0,0,0.06)] sm:grid-cols-2">
+    <div className="grid gap-4 pg-card px-5 py-4 sm:grid-cols-2">
       <div className="flex flex-col gap-1.5">
         <Label className="text-sm font-medium">Send from</Label>
         <p className="text-xs text-muted-foreground">Your WhatsApp Business number.</p>

@@ -13,7 +13,7 @@
 import type { IWebhookFlow } from "@/lib/workflow/flow-types"
 
 export const PINGGO_API_BASE =
-    process.env.NEXT_PUBLIC_PINGGO_API_URL ?? "https://server.getcreator.online/api_v1";
+    process.env.NEXT_PUBLIC_PINGGO_API_URL ?? "https://server.pinggo.in/api_v1";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

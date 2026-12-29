@@ -5,7 +5,7 @@ export function BackToWhatsappLink() {
   return (
     <Link
       href="/dashboard/whatsapp"
-      className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+      className="pg-btn-secondary mb-3 inline-flex h-8 items-center gap-1 rounded-full pr-3.5 pl-2 text-[12.5px] font-semibold text-[var(--pg-muted)] hover:text-[var(--pg-ink)]"
     >
       <ChevronLeft className="size-4" />
       Back to WhatsApp

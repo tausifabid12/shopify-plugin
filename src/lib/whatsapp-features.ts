@@ -1,11 +1,9 @@
 import {
   BellRing,
-  Box,
   Car,
   CheckCircle2,
   CircleDollarSign,
   ClipboardList,
-  CreditCard,
   FileText,
   Hourglass,
   PackageCheck,
@@ -14,6 +12,7 @@ import {
   RotateCcw,
   ShoppingCart,
   Sparkles,
+  Star,
   Truck,
   WalletCards,
   XCircle,
@@ -21,252 +20,203 @@ import {
 
 import type { FeatureSection } from "@/lib/feature-types"
 
+/**
+ * Every automation runs from a Shopify event the PingGo server receives, so
+ * each one needs a `shopifyTopic`. Don't list one without: its switch would do
+ * nothing.
+ *
+ * `id` is stored on the server as the automation's key. Renaming one
+ * disconnects merchants from the automation they already set up.
+ */
 export const whatsappFeatureSections: FeatureSection[] = [
   {
-    title: "Store & Order Automation",
-    description:
-      "Keep customers informed at every stage of their order journey.",
+    title: "Orders",
+    description: "Confirm what happened to an order, as it happens.",
     items: [
       {
         id: "order-confirmation",
-        title: "Order confirmation messages",
-        description: "Send an instant WhatsApp confirmation when an order is placed.",
+        title: "Order confirmation",
+        description: "Sent when an order is placed.",
         icon: CheckCircle2,
         shopifyTopic: "orders/create",
       },
       {
+        id: "cod-confirmation",
+        title: "Cash on delivery confirmation",
+        description: "Sent when a cash on delivery order is placed.",
+        icon: CircleDollarSign,
+        shopifyTopic: "orders/create",
+        defaultConditions: [
+          { variable: "shopify.order.isCashOnDelivery", operator: "is_true", value: "" },
+        ],
+      },
+      {
         id: "payment-confirmation",
         title: "Payment confirmation",
-        description: "Confirm successful payments and put customers at ease.",
+        description: "Sent when an order is paid.",
         icon: WalletCards,
         shopifyTopic: "orders/paid",
       },
       {
-        id: "order-processing",
-        title: "Order processing updates",
-        description: "Notify customers when their order moves into processing.",
-        icon: ClipboardList,
-        shopifyTopic: "orders/updated",
+        id: "order-cancelled",
+        title: "Order cancelled",
+        description: "Sent when an order is cancelled.",
+        icon: XCircle,
+        shopifyTopic: "orders/cancelled",
       },
       {
+        id: "order-refunded",
+        title: "Order refunded",
+        description: "Sent when a refund is issued.",
+        icon: ReceiptText,
+        shopifyTopic: "refunds/create",
+      },
+    ],
+  },
+  {
+    title: "Shipping & delivery",
+    description:
+      "Delivery updates depend on your carrier reporting them to Shopify.",
+    items: [
+      {
         id: "order-shipped",
-        title: "Order shipped notification",
-        description: "Share tracking details as soon as an order ships.",
+        title: "Order shipped",
+        description: "Sent when an order ships, with its tracking details.",
         icon: Truck,
         shopifyTopic: "fulfillments/create",
       },
       {
         id: "out-for-delivery",
         title: "Out for delivery",
-        description: "Let customers know their package is on the way.",
+        description: "Sent when the carrier has the parcel out for delivery.",
         icon: Car,
         shopifyTopic: "fulfillments/update",
+        defaultConditions: [
+          { variable: "shopify.fulfillment.shipmentStatus", operator: "equals", value: "out_for_delivery" },
+        ],
       },
       {
         id: "delivered-confirmation",
-        title: "Delivered confirmation",
-        description: "Confirm delivery and encourage feedback.",
+        title: "Delivered",
+        description: "Sent when the carrier reports the parcel delivered.",
         icon: PackageCheck,
         shopifyTopic: "fulfillments/update",
+        defaultConditions: [
+          { variable: "shopify.fulfillment.shipmentStatus", operator: "equals", value: "delivered" },
+        ],
       },
       {
-        id: "order-cancelled",
-        title: "Order cancelled notification",
-        description: "Keep customers informed if an order is cancelled.",
-        icon: XCircle,
-        shopifyTopic: "orders/cancelled",
+        id: "delivery-feedback",
+        title: "Delivery feedback",
+        description: "Ask how it went after delivery. Add a delay to give customers time.",
+        icon: Star,
+        shopifyTopic: "fulfillments/update",
+        defaultConditions: [
+          { variable: "shopify.fulfillment.shipmentStatus", operator: "equals", value: "delivered" },
+        ],
       },
+    ],
+  },
+  {
+    title: "Abandoned checkout",
+    description: "Bring back customers who left before paying.",
+    items: [
       {
-        id: "order-refunded",
-        title: "Order refunded notification",
-        description: "Notify customers when a refund has been issued.",
-        icon: ReceiptText,
-        shopifyTopic: "refunds/create",
+        id: "cart-reminder",
+        title: "Abandoned checkout reminder",
+        description: "Sent when a customer leaves a checkout unfinished. Add follow-ups, a link back or a coupon code.",
+        icon: ShoppingCart,
+        shopifyTopic: "checkouts/create",
       },
+    ],
+  },
+  {
+    title: "No longer available",
+    description:
+      "These still run because you turned them on, but they can't be turned on again.",
+    items: [
       {
-        id: "invoice-sharing",
-        title: "Invoice/PDF sharing",
-        description: "Automatically share invoices and PDFs over WhatsApp.",
-        icon: FileText,
-        shopifyTopic: "orders/create",
-      },
-      {
-        id: "cod-confirmation",
-        title: "COD order confirmation",
-        description: "Confirm cash-on-delivery orders with clear details.",
-        icon: CircleDollarSign,
-        shopifyTopic: "orders/create",
+        id: "order-processing",
+        title: "Order processing updates",
+        description: "Sent on every change to an order, not only processing.",
+        icon: ClipboardList,
+        shopifyTopic: "orders/updated",
+        retired: true,
       },
       {
         id: "return-updates",
         title: "Return request updates",
-        description: "Keep customers updated on return request status.",
+        description: "Sent on every change to an order, not only returns.",
         icon: RotateCcw,
         shopifyTopic: "orders/updated",
+        retired: true,
       },
       {
         id: "exchange-updates",
         title: "Exchange status updates",
-        description: "Share exchange progress from request to resolution.",
+        description: "Sent on every change to an order, not only exchanges.",
         icon: RefreshCcw,
         shopifyTopic: "orders/updated",
+        retired: true,
       },
-    ],
-  },
-  {
-    title: "Abandoned Cart Recovery",
-    description:
-      "Recover lost sales with timely WhatsApp reminders and one-click checkout.",
-    items: [
       {
-        id: "cart-reminder",
-        title: "Instant abandoned cart reminder",
-        description: "Send a reminder as soon as a cart is abandoned.",
-        icon: BellRing,
-        tag: "Popular",
-        shopifyTopic: "checkouts/create",
+        id: "invoice-sharing",
+        title: "Invoice/PDF sharing",
+        description: "Sent when an order is placed. Same as Order confirmation.",
+        icon: FileText,
+        shopifyTopic: "orders/create",
+        retired: true,
       },
       {
         id: "follow-up-reminders",
         title: "Multiple follow-up reminders",
-        description: "Schedule a sequence of reminders to win customers back.",
+        description: "Replaced by Abandoned checkout reminder.",
         icon: Hourglass,
         shopifyTopic: "checkouts/create",
+        retired: true,
       },
       {
         id: "one-click-checkout",
-        title: "Recover cart with one-click checkout link",
-        description: "Let customers resume checkout with a single tap.",
+        title: "Recover cart with a checkout link",
+        description: "Replaced by Abandoned checkout reminder.",
         icon: ShoppingCart,
         shopifyTopic: "checkouts/create",
+        retired: true,
       },
       {
         id: "discount-coupon",
-        title: "Offer discount coupon automatically",
-        description: "Incentivize recovery with automatic discount codes.",
+        title: "Offer a discount coupon",
+        description: "Replaced by Abandoned checkout reminder.",
         icon: WalletCards,
         shopifyTopic: "checkouts/create",
+        retired: true,
       },
       {
         id: "ai-recovery",
-        title: "AI-generated recovery messages",
-        description: "Use AI to write personalized recovery messages.",
+        title: "Recovery messages",
+        description: "Replaced by Abandoned checkout reminder.",
         icon: Sparkles,
-        tag: "AI",
         shopifyTopic: "checkouts/create",
+        retired: true,
       },
       {
         id: "abandoned-checkout",
         title: "Recover abandoned checkout",
-        description: "Target customers who reach checkout but do not complete.",
-        icon: ShoppingCart,
+        description: "Replaced by Abandoned checkout reminder.",
+        icon: BellRing,
         shopifyTopic: "checkouts/update",
+        retired: true,
       },
       {
         id: "browse-recovery",
         title: "Recover abandoned browse sessions",
-        description: "Re-engage shoppers who browsed but left without adding to cart.",
+        description: "Replaced by Abandoned checkout reminder.",
         icon: Sparkles,
         shopifyTopic: "checkouts/create",
-      },
-      {
-        id: "cart-analytics",
-        title: "Cart recovery analytics",
-        description: "Track recovery rate, revenue, and campaign performance.",
-        icon: ClipboardList,
-      },
-    ],
-  },
-  {
-    title: "Payment Automation",
-    description:
-      "Collect payments faster with automated reminders and payment links.",
-    items: [
-      {
-        id: "payment-reminder",
-        title: "Payment reminder",
-        description: "Remind customers about upcoming or due payments.",
-        icon: BellRing,
-      },
-      {
-        id: "failed-payment",
-        title: "Failed payment reminder",
-        description: "Alert customers when a payment fails.",
-        icon: XCircle,
-      },
-      {
-        id: "subscription-renewal",
-        title: "Subscription renewal reminder",
-        description: "Notify subscribers before their renewal date.",
-        icon: RefreshCcw,
-      },
-      {
-        id: "invoice-reminder",
-        title: "Invoice reminder",
-        description: "Send timely reminders for unpaid invoices.",
-        icon: FileText,
-      },
-      {
-        id: "payment-received",
-        title: "Payment received confirmation",
-        description: "Confirm that a payment has been received.",
-        icon: CheckCircle2,
-      },
-      {
-        id: "payment-link",
-        title: "UPI/Stripe/Razorpay payment link",
-        description: "Share a secure payment link for quick checkout.",
-        icon: CreditCard,
-      },
-      {
-        id: "payment-receipt",
-        title: "Auto-send payment receipt",
-        description: "Deliver receipts automatically after every payment.",
-        icon: ReceiptText,
-      },
-    ],
-  },
-  {
-    title: "Shipping & Delivery",
-    description:
-      "Reduce support tickets with proactive delivery notifications.",
-    items: [
-      {
-        id: "live-tracking",
-        title: "Live shipment tracking",
-        description: "Share real-time tracking updates with customers.",
-        icon: Truck,
-      },
-      {
-        id: "delivery-eta",
-        title: "Delivery ETA updates",
-        description: "Keep customers updated on expected delivery times.",
-        icon: Hourglass,
-      },
-      {
-        id: "delay-notifications",
-        title: "Delay notifications",
-        description: "Alert customers promptly about delivery delays.",
-        icon: BellRing,
-      },
-      {
-        id: "pickup-notifications",
-        title: "Pickup notifications",
-        description: "Notify customers when their order is ready for pickup.",
-        icon: Box,
-      },
-      {
-        id: "delivery-confirmation",
-        title: "Delivery confirmation",
-        description: "Confirm successful delivery with customers.",
-        icon: PackageCheck,
-      },
-      {
-        id: "delivery-feedback",
-        title: "Ask for delivery feedback",
-        description: "Request feedback after a successful delivery.",
-        icon: ClipboardList,
+        retired: true,
       },
     ],
   },
 ]
+
+export const whatsappFeatures = whatsappFeatureSections.flatMap((s) => s.items)

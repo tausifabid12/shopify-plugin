@@ -3,7 +3,14 @@
 import { formatMoney } from "@/lib/checkout/money"
 import type { PublicCheckoutSession } from "@/lib/checkout/types"
 
-import { CkAlert, CkBadge, CkRadioRow, CkSpinner, CkTruckIcon } from "./primitives"
+import {
+  CkAlert,
+  CkBadge,
+  CkGhostButton,
+  CkRadioRow,
+  CkSpinner,
+  CkTruckIcon,
+} from "./primitives"
 
 /**
  * Delivery options (§6).
@@ -26,29 +33,60 @@ export function ShippingSection({
   onSelect,
   busy,
   disabled,
+  error,
+  onRetry,
+  onEditAddress,
 }: {
   session: PublicCheckoutSession
   onSelect: (handle: string) => void
   /** A quote is in flight. */
   busy?: boolean
   disabled?: boolean
+  /** Why the last quote failed. */
+  error?: string | null
+  onRetry?: () => void
+  onEditAddress?: () => void
 }) {
   const needsShipping = session.items.length > 0
   if (!needsShipping) return null
 
   const hasAddress = Boolean(session.shippingAddress?.zip)
 
+  // A failed quote blocks payment server-side, so it gets said here — with
+  // the server's reason and a way out — rather than discovered at "Pay".
+  if (error && !busy) {
+    return (
+      <CkAlert tone="error">
+        <p>{error}</p>
+        <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+          {onRetry && (
+            <CkGhostButton onClick={onRetry} disabled={disabled}>
+              Try again
+            </CkGhostButton>
+          )}
+          {onEditAddress && (
+            <CkGhostButton onClick={onEditAddress} disabled={disabled}>
+              Edit address
+            </CkGhostButton>
+          )}
+        </p>
+      </CkAlert>
+    )
+  }
+
+  // Before the no-address check: right after "Continue" the first save is
+  // still in flight, and "enter your address" would be wrong.
+  if (busy && session.shippingRates.length === 0) {
+    return (
+      <Placeholder icon={<CkSpinner size={16} />}>Checking delivery options…</Placeholder>
+    )
+  }
+
   if (!hasAddress) {
     return (
       <Placeholder icon={<CkTruckIcon size={18} />}>
         Enter your delivery address to see shipping options.
       </Placeholder>
-    )
-  }
-
-  if (busy && session.shippingRates.length === 0) {
-    return (
-      <Placeholder icon={<CkSpinner size={16} />}>Checking delivery options…</Placeholder>
     )
   }
 

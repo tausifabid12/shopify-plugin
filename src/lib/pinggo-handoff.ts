@@ -19,8 +19,15 @@ export const PINGGO_DASHBOARD_URL = (
 export const PINGGO_PATHS = {
   templates: "/whatsapp/templates",
   createTemplate: "/whatsapp/templates/create",
-  /** Note the spelling — it matches the PingGo route, typo and all. */
-  connectWhatsapp: "/whatsapp/connect-whastsapp-with-facebook",
+  /**
+   * PingGo web's WhatsApp settings: the Facebook connect flow when nothing is
+   * connected, account health when something is. Not the older
+   * `/whatsapp/connect-whastsapp-with-facebook` page — that one's save step is
+   * commented out, so a merchant could finish it and still not be connected.
+   */
+  connectWhatsapp: "/settings/whatsapp",
+  /** Name, email, phone and business details are edited here. */
+  profile: "/settings/general",
   workflow: (workflowId: string) => `/webhooks-v2/${workflowId}`,
 } as const
 
@@ -35,11 +42,7 @@ export function safePinggoPath(raw: string | null | undefined): string {
   return value
 }
 
-/**
- * Link target for a PingGo screen. Points at this app's hand-off route rather
- * than at PingGo directly — the token is attached server-side, so it never
- * touches the markup of the page the merchant is on.
- */
+/** Plain link target for a PingGo screen; `PinggoHandoffLink` adds the sign-in. */
 export function pinggoHandoffHref(path: string): string {
   return `/api/pinggo/handoff?next=${encodeURIComponent(path)}`
 }

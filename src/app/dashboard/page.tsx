@@ -1,38 +1,48 @@
 import Link from "next/link"
 import {
+  AlertTriangle,
   ArrowRight,
+  Building2,
   CheckCircle2,
   CreditCard,
+  Mail,
   MessageCircle,
-  UserRound,
+  Phone,
+  Store,
   Zap,
 } from "lucide-react"
 
-import { getPinggoCredentials } from "@/lib/pinggo"
+import { Notice } from "@/components/pg-kit"
+import { ProfileAvatar } from "@/components/profile-avatar"
+import { CHECKOUT_MODULE_ENABLED } from "@/lib/app-features"
+import { getPinggoProfile } from "@/lib/pinggo-profile"
+import { getStoreStatus, type StoreStatus } from "@/lib/store-status"
 
 const features = [
   {
     title: "WhatsApp Notifications",
     description:
-      "Automate order updates, cart recovery, payment reminders, and delivery alerts over WhatsApp.",
+      "Order, payment, delivery and abandoned checkout messages over WhatsApp.",
     href: "/dashboard/whatsapp",
     icon: MessageCircle,
     color: "bg-emerald-50 text-emerald-600",
-    badge: "33 automations",
   },
-  {
-    title: "Smart Checkout & Payments",
-    description:
-      "Accept UPI, cards, wallets, and generate smart payment links with automatic receipts.",
-    href: "/dashboard/payments",
-    icon: CreditCard,
-    color: "bg-blue-50 text-blue-600",
-    badge: "8 features",
-  },
+  ...(CHECKOUT_MODULE_ENABLED
+    ? [
+      {
+        title: "Smart Checkout & Payments",
+        description:
+          "Accept UPI, cards, wallets, and generate smart payment links with automatic receipts.",
+        href: "/dashboard/payments",
+        icon: CreditCard,
+        color: "bg-blue-50 text-blue-600",
+      },
+      ]
+    : []),
 ]
 
 export default async function DashboardPage() {
-  const { userId } = await getPinggoCredentials()
+  const [profile, status] = await Promise.all([getPinggoProfile(), getStoreStatus()])
 
   return (
     <div className="flex flex-col gap-8">
@@ -44,18 +54,7 @@ export default async function DashboardPage() {
         </p>
       </div>
 
-      {/* Status banner */}
-      <div className="flex items-center gap-3 rounded-xl border border-[#008060]/20 bg-[#f1fdf8] px-4 py-3.5">
-        <CheckCircle2 className="size-5 shrink-0 text-[#008060]" />
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-[#1a3d31]">PingGo is connected and active</p>
-          <p className="text-xs text-[#3d7a66] mt-0.5">Your store is receiving automation events.</p>
-        </div>
-        <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-[#008060]/10 px-2.5 py-0.5 text-xs font-medium text-[#008060]">
-          <span className="size-1.5 rounded-full bg-[#008060] animate-pulse" />
-          Live
-        </span>
-      </div>
+      <StatusBanner status={status} />
 
       {/* Feature cards */}
       <div className="flex flex-col gap-3">
@@ -72,9 +71,6 @@ export default async function DashboardPage() {
                   <div className={`flex size-10 items-center justify-center rounded-lg ${f.color}`}>
                     <Icon className="size-5" />
                   </div>
-                  <span className="inline-flex items-center rounded-full border border-border bg-muted/50 px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
-                    {f.badge}
-                  </span>
                 </div>
                 <div className="flex-1">
                   <h3 className="text-sm font-semibold text-foreground">{f.title}</h3>
@@ -97,14 +93,43 @@ export default async function DashboardPage() {
       <div className="flex flex-col gap-3">
         <h2 className="text-sm font-semibold text-foreground">Account details</h2>
         <div className="rounded-xl border border-border bg-white shadow-[0_1px_3px_0_rgb(0,0,0,0.06)]">
-          <div className="flex items-center gap-4 px-5 py-4">
-            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
-              <UserRound className="size-4 text-muted-foreground" />
-            </div>
+          <div className="flex flex-wrap items-center gap-4 px-5 py-4">
+            <ProfileAvatar
+              name={profile?.displayName ?? "PingGo account"}
+              url={profile?.logoUrl}
+            />
             <div className="min-w-0 flex-1">
-              <p className="text-xs text-muted-foreground">PingGo user ID</p>
-              <p className="truncate font-mono text-sm font-medium text-foreground">{userId}</p>
+              <p className="truncate text-sm font-semibold text-foreground">
+                {profile?.displayName ?? "PingGo account"}
+              </p>
+              <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
+                {profile?.email && (
+                  <span className="inline-flex min-w-0 items-center gap-1.5">
+                    <Mail className="size-3.5 shrink-0" />
+                    <span className="truncate">{profile.email}</span>
+                  </span>
+                )}
+                {profile?.phone && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Phone className="size-3.5 shrink-0" />
+                    {profile.phone}
+                  </span>
+                )}
+                {profile?.companyName && (
+                  <span className="inline-flex min-w-0 items-center gap-1.5">
+                    <Building2 className="size-3.5 shrink-0" />
+                    <span className="truncate">{profile.companyName}</span>
+                  </span>
+                )}
+              </div>
             </div>
+            <Link
+              href="/dashboard/settings"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-[#008060] hover:underline"
+            >
+              View account
+              <ArrowRight className="size-3.5" />
+            </Link>
           </div>
         </div>
       </div>
@@ -117,18 +142,39 @@ export default async function DashboardPage() {
         <div>
           <p className="text-sm font-medium text-foreground">Getting started</p>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Features are off by default so you stay in control. Go to{" "}
+            Automations are off until you turn them on. Go to{" "}
             <Link href="/dashboard/whatsapp" className="font-medium text-[#008060] hover:underline">
               WhatsApp
-            </Link>{" "}
-            or{" "}
-            <Link href="/dashboard/payments" className="font-medium text-[#008060] hover:underline">
-              Payments
             </Link>{" "}
             to turn on what your store needs.
           </p>
         </div>
       </div>
     </div>
+  )
+}
+
+function StatusBanner({ status }: { status: StoreStatus }) {
+  if (!status.ok) {
+    return (
+      <Notice tone="danger" icon={AlertTriangle} title="Couldn't check your store's connection">
+        PingGo didn&apos;t respond. Reload the page to try again.
+      </Notice>
+    )
+  }
+  if (!status.connected) {
+    return (
+      <Notice tone="warning" icon={Store} title="No Shopify store is connected">
+        Open PingGo from your Shopify admin to connect one. Automations can&apos;t run until then.
+      </Notice>
+    )
+  }
+  const name = status.store?.shopName || status.store?.shopDomain
+  return (
+    <Notice tone="success" icon={CheckCircle2} title={`${name} is connected`}>
+      {status.live === 0
+        ? "No automations are on yet."
+        : `${status.live} ${status.live === 1 ? "automation is" : "automations are"} on.`}
+    </Notice>
   )
 }

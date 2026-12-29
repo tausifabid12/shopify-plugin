@@ -30,7 +30,7 @@ export function ConditionsCard({
   const setConditions = (conditions: ConditionDraft[]) => onChange({ conditions })
 
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-[0_1px_3px_0_rgb(0,0,0,0.06)]">
+    <div className="flex flex-col gap-3 pg-card px-5 py-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Filter className="size-4 text-muted-foreground" />

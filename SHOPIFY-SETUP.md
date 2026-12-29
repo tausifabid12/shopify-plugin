@@ -1,5 +1,12 @@
 # Connecting to Shopify — install and test
 
+> **For the App Store, use [APP-STORE-REVIEW.md](APP-STORE-REVIEW.md) instead.**
+> This page covers local setup and the checkout module. That module is off unless
+> `NEXT_PUBLIC_CHECKOUT_MODULE=true`, and Shopify prohibits it in public apps. To
+> work on it you also need the scopes `write_orders`, `write_draft_orders`,
+> `read_products` and `write_products`, and the `extension_directories` line in
+> `shopify.app.toml` removed.
+
 Getting from "the code is written" to "I clicked Buy on a real store and paid".
 
 Run `npm run checkout:doctor` at any point — it checks everything below and
@@ -35,7 +42,7 @@ test — see Stage 3.
 
 ## Stage 0 — Backend ✅ already deployed
 
-Verified against `server.getcreator.online` on 18 Sep 2026:
+Checked against `server.pinggo.in` in December 2026:
 
 - `/api_v1/checkout/overview` → **401** (route exists, auth rejected)
 - `/api_v1/shopify-app/triggers` → **401**
@@ -56,7 +63,7 @@ one fails later, not at boot:
 CHECKOUT_ENABLED=true
 CHECKOUT_CREDENTIAL_ENCRYPTION_KEY=<32+ random chars — NOT the Shopify token key>
 CHECKOUT_APP_URL=https://<your tunnel or app domain>
-CHECKOUT_API_URL=https://server.getcreator.online
+CHECKOUT_API_URL=https://server.pinggo.in
 ```
 
 `CHECKOUT_CREDENTIAL_ENCRYPTION_KEY` is the one that bites: it's only touched
@@ -69,7 +76,7 @@ If you ever need to redeploy:
 CHECKOUT_ENABLED=true
 CHECKOUT_CREDENTIAL_ENCRYPTION_KEY=<32+ random chars — NOT the Shopify token key>
 CHECKOUT_APP_URL=https://<your tunnel or app domain>
-CHECKOUT_API_URL=https://server.getcreator.online
+CHECKOUT_API_URL=https://server.pinggo.in
 ```
 
 ```bash
@@ -121,7 +128,7 @@ npm run tunnel
 It prints something like `https://tidy-otter-marsh.trycloudflare.com`. Keep
 this terminal open — **the URL changes every time you restart it**, and you have
 to update three places when it does (below). If that gets tiresome, set up a
-named Cloudflare tunnel on a subdomain of `getcreator.online` for a stable URL.
+named Cloudflare tunnel on a subdomain you own for a stable URL.
 
 ### 1d. Fill in the config
 
@@ -161,23 +168,9 @@ npm run dev
 
 ### 1e. Install on the dev store
 
-Open in a browser:
-
-```
-https://<your-tunnel>.trycloudflare.com/api/auth?shop=<your-store>.myshopify.com
-```
-
-What happens, in order:
-
-1. No PingGo session → you land on the PingGo sign-in screen
-2. Sign in or register — **you need a PingGo account**; the Shopify store gets
-   linked to it
-3. Redirected to Shopify's permission screen → **Install**
-4. Back to `/api/auth/callback` — HMAC verified, token exchanged, store linked
-5. You land on `/dashboard`
-
-If you end up back at sign-in, the `pinggo_token` cookie didn't stick — check
-the tunnel URL matches `APP_URL` exactly.
+Run `npx shopify app deploy`, then install from the Dev Dashboard (the app →
+**Install app**). Shopify asks for the permissions and opens the app in the
+admin, where you sign in to PingGo and the store is linked.
 
 ---
 
@@ -300,37 +293,21 @@ third-party cookies are being removed by browsers anyway.
    - `SHOPIFY_APP_SESSION_SECRET` in `pinggo-server`'s environment
 2. Redeploy both.
 3. Partner Dashboard → Configuration → **Embed app in Shopify admin: ON**.
-4. Link the store **once**, top-level (see below).
+4. Open the app from the Shopify admin.
 
 ### Linking a store the first time
 
-The initial link still happens outside the iframe, because Shopify's OAuth
-consent screen refuses to be framed. Open this in a normal browser tab:
+It happens inside the admin. When the store isn't linked yet, the app shows the
+PingGo sign-in form. `/api/shopify/connect` then signs the merchant in, exchanges
+the session token for a Shopify access token, and gives it to the PingGo server.
+Shopify handles installation and permissions itself, so there is no OAuth
+redirect in this app.
 
-```
-https://shopify.getcreator.online/api/auth?shop=<store>.myshopify.com
-```
-
-Sign in to PingGo, approve the scopes, and the callback links the store and
-returns you to the app inside your admin. After that, opening PingGo from the
-Shopify admin works directly — the iframe mints its own session.
-
-If the embedded app shows **"Finish connecting your store"**, that link hasn't
-happened yet (or the store was uninstalled). The button on that screen opens
-the flow above in a new tab.
-
-### Why the callback now fails loudly
-
-The link step used to be best-effort: if the PingGo cookie was missing it was
-skipped, and the merchant was still sent to the dashboard — where nothing
-worked and nothing said why. That is exactly how a store ends up reporting
-"your Shopify store isn't connected" after an apparently successful install.
-It now redirects back with `?error=signin_required` or `?error=link_failed`
-instead of pretending to succeed.
+Access tokens last an hour. The PingGo server renews them.
 
 ## Running behind nginx
 
-If you deploy behind a reverse proxy — as `shopify.getcreator.online` does —
+If you deploy behind a reverse proxy — as production does —
 nginx **must** forward the original Host. Its default is
 `Host: $proxy_host`, which sends `localhost:3003` upstream. Next.js then builds
 redirects on that origin, and the merchant's browser is sent to
@@ -389,7 +366,7 @@ Every `npm run tunnel` restart gives a new URL. Update all four:
 Restart `npm run dev` after, and re-run `npm run checkout:doctor`.
 
 This is the single most annoying part of local Shopify development. A named
-Cloudflare tunnel on a `getcreator.online` subdomain removes it entirely and is
+Cloudflare tunnel on your own subdomain removes it entirely and is
 worth the ten minutes.
 
 ---

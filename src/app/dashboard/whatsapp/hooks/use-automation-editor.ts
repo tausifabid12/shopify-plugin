@@ -4,7 +4,8 @@ import { useEffect, useState } from "react"
 
 import { createWebhookFlow, fetchWebhookFlow, updateWebhookFlow } from "@/lib/pinggo-api"
 import type { AutomationDraft } from "@/lib/workflow/automation-draft"
-import { emptyDraft } from "@/lib/workflow/automation-draft"
+import { emptyDraft, makeId } from "@/lib/workflow/automation-draft"
+import { whatsappFeatures } from "@/lib/whatsapp-features"
 import { validateDraft } from "@/lib/workflow/draft-validation"
 import { buildFlowFromDraft } from "@/lib/workflow/flow-builder"
 import { parseFlowToDraft } from "@/lib/workflow/flow-parser"
@@ -45,7 +46,16 @@ export function useAutomationEditor({ featureId, featureTitle }: { featureId: st
         const parsed = parseFlowToDraft(flow, DEFAULT_RECIPIENT_PATH)
         setFlowId(flow?._id ?? null)
         if (parsed.supported) {
-          setDraft(parsed.draft)
+          // Nothing saved yet: start with the feature's own conditions, so
+          // "Delivered" doesn't go out on every shipment update.
+          const defaults = flow
+            ? []
+            : (whatsappFeatures.find((f) => f.id === featureId)?.defaultConditions ?? [])
+          setDraft(
+            defaults.length > 0
+              ? { ...parsed.draft, conditions: defaults.map((c) => ({ id: makeId("rule"), ...c })) }
+              : parsed.draft
+          )
           setUnsupportedReason(null)
         } else {
           setUnsupportedReason(parsed.reason)
@@ -60,7 +70,7 @@ export function useAutomationEditor({ featureId, featureTitle }: { featureId: st
     return () => {
       cancelled = true
     }
-  }, [apiKey, workflowId])
+  }, [apiKey, workflowId, featureId])
 
   // Default the sender to the vendor's first WhatsApp number.
   const primaryBusiness = vendorDetails?.business?.[0]

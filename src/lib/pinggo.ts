@@ -1,70 +1,51 @@
-import { cookies } from "next/headers"
+import "server-only"
 
-// ─── Cookie names ─────────────────────────────────────────────────────────────
-const TOKEN_COOKIE = "pinggo_token"
-const USER_ID_COOKIE = "pinggo_user_id"
-const SHOPIFY_SESSION_COOKIE = "shopify_session"
+import { cache } from "react"
+import { cookies, headers } from "next/headers"
 
-// ─── PingGo credentials (JWT obtained via login / registration) ───────────────
-//
-// `apiKey` holds the PingGo JWT bearer token. It is passed to the Pinggo backend
-// as `Authorization: Bearer <token>` (the backend derives the user ID from the
-// token). It is an HTTP-only cookie and never exposed to the browser.
+import { sessionFromIdToken } from "@/lib/embedded-session"
 
+/**
+ * Who is making this request.
+ *
+ * `apiKey` holds the PingGo JWT. It is sent to the PingGo server as
+ * `Authorization: Bearer <token>`, which derives the user from it.
+ */
 export type PinggoCredentials = {
   apiKey: string | undefined
   userId: string | undefined
+  /** The Shopify store the app is open for, when opened from the admin. */
+  shop: string | undefined
 }
 
-export async function getPinggoCredentials(): Promise<PinggoCredentials> {
-  const cookieStore = await cookies()
-  return {
-    apiKey: cookieStore.get(TOKEN_COOKIE)?.value,
-    userId: cookieStore.get(USER_ID_COOKIE)?.value,
+/**
+ * The ID token App Bridge attached to this request wins over the cookies: it
+ * names the store that is open right now, while cookies are shared by every
+ * store opened in the same browser.
+ */
+export const getPinggoCredentials = cache(async (): Promise<PinggoCredentials> => {
+  const authorization = (await headers()).get("authorization") ?? ""
+  const idToken = /^Bearer\s+(.+)$/i.exec(authorization)?.[1]
+  if (idToken) {
+    const session = await sessionFromIdToken(idToken)
+    if (session.ok) {
+      return { apiKey: session.token, userId: session.userId, shop: session.shop }
+    }
+    // The store was unlinked, so a cookie left from before must not open it.
+    if (session.reason === "not_linked") {
+      return { apiKey: undefined, userId: undefined, shop: undefined }
+    }
   }
-}
+
+  const store = await cookies()
+  return {
+    apiKey: store.get("pinggo_token")?.value || undefined,
+    userId: store.get("pinggo_user_id")?.value || undefined,
+    shop: store.get("shopify_shop")?.value || undefined,
+  }
+})
 
 export async function hasPinggoCredentials(): Promise<boolean> {
   const { apiKey, userId } = await getPinggoCredentials()
   return Boolean(apiKey && userId)
-}
-
-// ─── Shopify session (obtained automatically via OAuth) ───────────────────────
-
-export type ShopifySession = {
-  shop: string
-  storeId?: string
-  scope?: string
-}
-
-/**
- * Returns the Shopify session stored after OAuth, or null if the merchant
- * has not installed / authenticated the app yet.
- *
- * Note: this only contains non-sensitive store metadata. The Shopify access
- * token is stored server-side and never reaches the browser.
- */
-export async function getShopifySession(): Promise<ShopifySession | null> {
-  const cookieStore = await cookies()
-  const raw = cookieStore.get(SHOPIFY_SESSION_COOKIE)?.value
-  if (!raw) return null
-
-  try {
-    const parsed = JSON.parse(decodeURIComponent(raw)) as unknown
-    if (
-      parsed !== null &&
-      typeof parsed === "object" &&
-      "shop" in parsed &&
-      typeof (parsed as Record<string, unknown>).shop === "string"
-    ) {
-      return parsed as ShopifySession
-    }
-    return null
-  } catch {
-    return null
-  }
-}
-
-export async function hasShopifySession(): Promise<boolean> {
-  return (await getShopifySession()) !== null
 }

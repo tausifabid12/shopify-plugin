@@ -76,6 +76,8 @@ export function CheckoutShell({ initial }: { initial: CheckoutBootstrap }) {
   const [error, setError] = React.useState<string | null>(null)
   /** A tax/shipping quote is in flight against Shopify. */
   const [quoting, setQuoting] = React.useState(false)
+  /** Why the last address save/quote failed, shown in the delivery section. */
+  const [quoteError, setQuoteError] = React.useState<string | null>(null)
 
   const [recognition, setRecognition] = React.useState<RecognitionState>({
     result: null,
@@ -170,9 +172,16 @@ export function CheckoutShell({ initial }: { initial: CheckoutBootstrap }) {
    * options and tax actually appear. It is slower than the other autosaves —
    * hence the explicit `quoting` state rather than letting it look frozen.
    */
-  const persistAddress = React.useCallback(async () => {
-    if (!address.address1?.trim() || !address.zip?.trim()) return
-    if (!address.provinceCode && !address.province) return
+  /**
+   * Resolves to the quoted session, or null when the address couldn't be
+   * saved (incomplete, or the server refused it). A failure is recorded in
+   * `quoteError` rather than swallowed: the server won't take payment for an
+   * unquoted address, so a silent failure here only resurfaces at "Pay" as a
+   * vague refusal the shopper can't act on.
+   */
+  const persistAddress = React.useCallback(async (): Promise<PublicCheckoutSession | null> => {
+    if (!address.address1?.trim() || !address.zip?.trim()) return null
+    if (!address.provinceCode && !address.province) return null
 
     setQuoting(true)
     try {
@@ -181,9 +190,19 @@ export function CheckoutShell({ initial }: { initial: CheckoutBootstrap }) {
         billingSameAsShipping: true,
       })
       setSession(updated)
-    } catch {
-      // Non-fatal: the same details are revalidated and re-quoted before
-      // anything is charged.
+      setQuoteError(null)
+      return updated
+    } catch (err) {
+      if (err instanceof CheckoutApiError && err.expired) {
+        setPhase("expired")
+        return null
+      }
+      setQuoteError(
+        err instanceof Error && err.message
+          ? err.message
+          : "We couldn't calculate delivery for this address."
+      )
+      return null
     } finally {
       setQuoting(false)
     }
@@ -325,8 +344,17 @@ export function CheckoutShell({ initial }: { initial: CheckoutBootstrap }) {
           shippingAddress: saved,
           billingSameAsShipping: true,
         })
-        .then(({ session: updated }) => setSession(updated))
-        .catch(() => undefined)
+        .then(({ session: updated }) => {
+          setSession(updated)
+          setQuoteError(null)
+        })
+        .catch((err) =>
+          setQuoteError(
+            err instanceof Error && err.message
+              ? err.message
+              : "We couldn't calculate delivery for this address."
+          )
+        )
         .finally(() => setQuoting(false))
     },
     [session.token]
@@ -418,6 +446,20 @@ export function CheckoutShell({ initial }: { initial: CheckoutBootstrap }) {
       if (!value?.trim()) {
         nextAddress[key as keyof CheckoutAddress] = "Required"
       }
+    }
+
+    // Street, PIN and state are what Shopify quotes delivery and tax from, and
+    // the server won't take payment without that quote. So whenever they are
+    // shown they're needed, whatever the field is set to — an "optional" state
+    // would otherwise let the shopper through to a payment that must fail.
+    if (isFieldVisible(fields, "address1") && !address.address1?.trim()) {
+      nextAddress.address1 = "Enter your address"
+    }
+    if (isFieldVisible(fields, "zip") && !address.zip?.trim()) {
+      nextAddress.zip = "Enter your PIN code"
+    }
+    if (isFieldVisible(fields, "province") && !address.provinceCode && !address.province) {
+      nextAddress.province = "Select your state"
     }
 
     if (
@@ -512,7 +554,23 @@ export function CheckoutShell({ initial }: { initial: CheckoutBootstrap }) {
     try {
       // Flush the latest details before charging — the shopper may have typed
       // into a field and pressed Pay without blurring it.
-      await Promise.all([persistContact(), persistAddress()])
+      const [, quotedSession] = await Promise.all([persistContact(), persistAddress()])
+
+      // Without a fresh quote the server will refuse the payment anyway. Stop
+      // here instead, while there's still a specific reason to show.
+      if (!quotedSession) {
+        // Unless the save found the session expired — that screen stands.
+        setPhase((p) => (p === "expired" ? p : "form"))
+        setError(
+          "We couldn't confirm delivery for this address. Check your PIN code and state, then try again."
+        )
+        return
+      }
+      if (!quotedSession.shippingAvailable) {
+        setPhase("form")
+        setError("We don't deliver to this address yet. Try a different PIN code.")
+        return
+      }
 
       const attempt = await api.createAttempt(
         session.token,
@@ -664,7 +722,9 @@ export function CheckoutShell({ initial }: { initial: CheckoutBootstrap }) {
           setAddressErrors({})
           setError(null)
         }}
-        onAddressBlur={persistAddress}
+        onAddressBlur={() => void persistAddress()}
+        quoteError={quoteError}
+        onRetryQuote={() => void persistAddress()}
         onContinue={handleContinue}
         onSelectMethod={handleSelectMethod}
         onSelectShippingRate={handleSelectShippingRate}

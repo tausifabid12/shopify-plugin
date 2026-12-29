@@ -9,6 +9,7 @@ export type PinggoRegisterInput = {
   email: string
   username: string
   firstName: string
+  lastName: string
   mobile: { isd: string; number: string }
   password: string
 }
@@ -17,6 +18,11 @@ export type PinggoLinkStoreInput = {
   shopDomain: string
   accessToken: string
   scope?: string
+  /** Seconds until `accessToken` expires. */
+  expiresIn?: number
+  refreshToken?: string
+  /** Seconds until `refreshToken` expires. */
+  refreshTokenExpiresIn?: number
 }
 
 type PinggoApiResponse = {
@@ -65,7 +71,7 @@ export async function pinggoRegisterRequest(input: PinggoRegisterInput) {
     body: JSON.stringify({
       email: input.email,
       username: input.username,
-      fullName: { firstName: input.firstName, lastName: "" },
+      fullName: { firstName: input.firstName, lastName: input.lastName },
       mobile: input.mobile,
       password: input.password,
       confirmPassword: input.password,

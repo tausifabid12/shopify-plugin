@@ -1,3 +1,7 @@
+import { notFound } from "next/navigation"
+
+import { CHECKOUT_MODULE_ENABLED } from "@/lib/app-features"
+
 /**
  * Layout for the public storefront surface (the hosted checkout).
  *
@@ -7,5 +11,6 @@
  * never inherit that behaviour.
  */
 export default function ShopLayout({ children }: { children: React.ReactNode }) {
+  if (!CHECKOUT_MODULE_ENABLED) notFound()
   return <div className="min-h-svh">{children}</div>
 }

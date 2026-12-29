@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation"
 
-import { whatsappFeatureSections } from "@/lib/whatsapp-features"
+import { whatsappFeatures } from "@/lib/whatsapp-features"
 import { AutomationSetup } from "../../components/automation-setup"
 
 export default async function AutomationSetupPage({
@@ -9,9 +9,7 @@ export default async function AutomationSetupPage({
   params: Promise<{ featureId: string }>
 }) {
   const { featureId } = await params
-  const feature = whatsappFeatureSections
-    .flatMap((s) => s.items)
-    .find((item) => item.id === featureId)
+  const feature = whatsappFeatures.find((item) => item.id === featureId)
 
   if (!feature) notFound()
 

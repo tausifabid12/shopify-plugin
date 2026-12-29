@@ -15,11 +15,13 @@ import {
 } from "lucide-react"
 
 import { logout } from "@/app/actions"
+import { CHECKOUT_MODULE_ENABLED } from "@/lib/app-features"
 import { cn } from "@/lib/utils"
 
 const CHECKOUT_ROOT = "/dashboard/checkout"
 const WHATSAPP_ROOT = "/dashboard/whatsapp"
 const WHATSAPP_TEMPLATES = `${WHATSAPP_ROOT}/templates`
+const WHATSAPP_ACCOUNT = `${WHATSAPP_ROOT}/account`
 
 const primaryNav: {
   title: string
@@ -118,14 +120,14 @@ function NavLink({
       className={cn(
         "group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
         active
-          ? "bg-white/15 text-white"
-          : "text-white/60 hover:bg-white/8 hover:text-white/90"
+          ? "bg-emerald-500/12 font-semibold text-[var(--pg-brand-strong)] shadow-[inset_0_0_0_1px_rgba(16,185,129,0.18)]"
+          : "text-[var(--pg-muted)] hover:bg-black/[0.04] hover:text-[var(--pg-ink)]"
       )}
     >
-      <Icon className={cn("size-4 shrink-0 transition-colors", active ? "text-white" : "text-white/50 group-hover:text-white/80")} />
+      <Icon className={cn("size-4 shrink-0 transition-colors", active ? "text-[var(--pg-brand)]" : "text-[var(--pg-muted)] group-hover:text-[var(--pg-ink)]")} />
       {title}
       {active && (
-        <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#00d4a1]" />
+        <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[var(--pg-brand)]" />
       )}
     </Link>
   )
@@ -141,7 +143,10 @@ function NavLink({
  */
 function WhatsappSection() {
   const pathname = usePathname()
-  const templatesActive = isActive(pathname, WHATSAPP_TEMPLATES)
+  const children = [
+    { title: "Account", href: WHATSAPP_ACCOUNT },
+    { title: "Templates", href: WHATSAPP_TEMPLATES },
+  ]
 
   return (
     <div className="flex flex-col">
@@ -149,24 +154,28 @@ function WhatsappSection() {
         href={WHATSAPP_ROOT}
         icon={MessageCircle}
         title="WhatsApp"
-        exclude={[WHATSAPP_TEMPLATES]}
+        exclude={children.map((c) => c.href)}
       />
 
-      <div className="mt-1 mb-1 ml-5 flex flex-col border-l border-white/10 pl-2">
-        <Link
-          href={WHATSAPP_TEMPLATES}
-          className={cn(
-            "flex items-center rounded-md px-2 py-1.5 text-[13px] transition-colors",
-            templatesActive
-              ? "bg-white/15 font-medium text-white"
-              : "text-white/55 hover:bg-white/8 hover:text-white/90"
-          )}
-        >
-          Templates
-          {templatesActive && (
-            <span className="ml-auto size-1.5 rounded-full bg-[#00d4a1]" />
-          )}
-        </Link>
+      <div className="mt-1 mb-1 ml-5 flex flex-col border-l border-black/[0.07] pl-2">
+        {children.map((child) => {
+          const active = isActive(pathname, child.href)
+          return (
+            <Link
+              key={child.href}
+              href={child.href}
+              className={cn(
+                "flex items-center rounded-md px-2 py-1.5 text-[13px] transition-colors",
+                active
+                  ? "bg-emerald-500/12 font-semibold text-[var(--pg-brand-strong)]"
+                  : "text-[var(--pg-muted)] hover:bg-black/[0.04] hover:text-[var(--pg-ink)]"
+              )}
+            >
+              {child.title}
+              {active && <span className="ml-auto size-1.5 rounded-full bg-[var(--pg-brand)]" />}
+            </Link>
+          )
+        })}
       </div>
     </div>
   )
@@ -198,20 +207,20 @@ function CheckoutSection() {
       <div
         className={cn(
           "group flex items-center rounded-lg pr-1 transition-colors",
-          inSection ? "bg-white/10" : "hover:bg-white/8"
+          inSection ? "bg-emerald-500/[0.07]" : "hover:bg-black/[0.04]"
         )}
       >
         <Link
           href={CHECKOUT_ROOT}
           className={cn(
             "flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-            inSection ? "text-white" : "text-white/60 group-hover:text-white/90"
+            inSection ? "font-semibold text-[var(--pg-brand-strong)]" : "text-[var(--pg-muted)] group-hover:text-[var(--pg-ink)]"
           )}
         >
           <ShoppingBag
             className={cn(
               "size-4 shrink-0 transition-colors",
-              inSection ? "text-white" : "text-white/50 group-hover:text-white/80"
+              inSection ? "text-[var(--pg-brand)]" : "text-[var(--pg-muted)] group-hover:text-[var(--pg-ink)]"
             )}
           />
           Checkout
@@ -223,7 +232,7 @@ function CheckoutSection() {
           aria-expanded={open}
           aria-controls="checkout-subnav"
           aria-label={open ? "Collapse checkout menu" : "Expand checkout menu"}
-          className="flex size-6 shrink-0 items-center justify-center rounded-md text-white/40 transition-colors hover:bg-white/10 hover:text-white/80"
+          className="flex size-6 shrink-0 items-center justify-center rounded-md text-[var(--pg-muted)] transition-colors hover:bg-black/5 hover:text-[var(--pg-ink)]"
         >
           <ChevronRight
             className={cn("size-3.5 transition-transform", open && "rotate-90")}
@@ -234,11 +243,11 @@ function CheckoutSection() {
       {open && (
         <div
           id="checkout-subnav"
-          className="mt-1 mb-1 ml-5 flex flex-col gap-2.5 border-l border-white/10 pl-2"
+          className="mt-1 mb-1 ml-5 flex flex-col gap-2.5 border-l border-black/[0.07] pl-2"
         >
           {checkoutGroups.map((group) => (
             <div key={group.label} className="flex flex-col">
-              <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-white/30">
+              <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--pg-muted)]/70">
                 {group.label}
               </p>
               {group.items.map((item) => {
@@ -255,13 +264,13 @@ function CheckoutSection() {
                     className={cn(
                       "flex items-center rounded-md px-2 py-1.5 text-[13px] transition-colors",
                       active
-                        ? "bg-white/15 font-medium text-white"
-                        : "text-white/55 hover:bg-white/8 hover:text-white/90"
+                        ? "bg-emerald-500/12 font-semibold text-[var(--pg-brand-strong)]"
+                        : "text-[var(--pg-muted)] hover:bg-black/[0.04] hover:text-[var(--pg-ink)]"
                     )}
                   >
                     {item.title}
                     {active && (
-                      <span className="ml-auto size-1.5 rounded-full bg-[#00d4a1]" />
+                      <span className="ml-auto size-1.5 rounded-full bg-[var(--pg-brand)]" />
                     )}
                   </Link>
                 )
@@ -274,24 +283,58 @@ function CheckoutSection() {
   )
 }
 
-export function AppSidebar({ userId }: { userId: string }) {
+/** The business logo when there is one, initials otherwise. */
+function UserAvatar({ user }: { user: SidebarUser }) {
+  const [failed, setFailed] = React.useState(false)
+
+  if (user.avatarUrl && !failed) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={user.avatarUrl}
+        alt=""
+        onError={() => setFailed(true)}
+        className="size-8 shrink-0 rounded-full bg-white object-cover"
+      />
+    )
+  }
+
   return (
-    <aside className="flex h-full w-55 shrink-0 flex-col bg-sidebar">
+    <span
+      aria-hidden
+      className="flex size-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#22c55e] to-[#15803d] text-[12px] font-semibold text-white"
+    >
+      {user.initials}
+    </span>
+  )
+}
+
+export type SidebarUser = {
+  name: string
+  /** A second line: the email, else the company name. */
+  detail?: string
+  initials: string
+  avatarUrl?: string
+}
+
+export function AppSidebar({ user }: { user: SidebarUser }) {
+  return (
+    <aside className="pg-glass m-3 mr-0 flex h-[calc(100%-1.5rem)] w-56 shrink-0 flex-col">
       {/* Logo */}
-      <div className="flex h-15 shrink-0 items-center gap-3 border-b border-white/10 px-4">
-        <div className="flex size-8 items-center justify-center rounded-lg bg-[#008060]">
+      <div className="flex h-15 shrink-0 items-center gap-3 border-b border-black/[0.07] px-4">
+        <div className="flex size-9 items-center justify-center rounded-[12px] bg-gradient-to-b from-[#22c55e] to-[#15803d] shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_10px_22px_-10px_rgba(21,128,61,0.8)]">
           <svg viewBox="0 0 24 24" className="size-4 fill-white">
             <path d="M15.337 6.293c-.15-.9-.674-1.68-1.424-2.18a2.99 2.99 0 0 0-3.826 0c-.75.5-1.274 1.28-1.424 2.18L7.5 6.75l-.75 10.5h10.5l-.75-10.5-1.163-.457ZM12 4.5a1.5 1.5 0 0 1 1.29.735c.207.343.296.747.247 1.147L12 5.925l-1.537.457a1.502 1.502 0 0 1 1.537-1.882Z" />
           </svg>
         </div>
         <div className="flex flex-col leading-tight">
-          <span className="text-sm font-semibold text-white">PingGo</span>
-          <span className="text-[11px] text-white/40">Shopify App</span>
+          <span className="text-[15px] font-bold tracking-tight text-[var(--pg-ink)]">Ping<span className="text-[var(--pg-brand)]">Go</span></span>
+          <span className="text-[11px] font-medium text-[var(--pg-muted)]">Shopify App</span>
         </div>
       </div>
 
       {/* Nav */}
-      <nav className="scrollbar-on-dark flex flex-1 flex-col gap-6 overflow-y-auto px-3 py-4">
+      <nav className="flex flex-1 flex-col gap-6 overflow-y-auto px-3 py-4">
         <div className="flex flex-col gap-0.5">
           {primaryNav.map((item) => (
             <NavLink
@@ -305,17 +348,21 @@ export function AppSidebar({ userId }: { userId: string }) {
 
           <WhatsappSection />
 
-          <CheckoutSection />
+          {CHECKOUT_MODULE_ENABLED && (
+            <>
+              <CheckoutSection />
 
-          <NavLink
-            href={paymentsNav.href}
-            icon={paymentsNav.icon}
-            title={paymentsNav.title}
-          />
+              <NavLink
+                href={paymentsNav.href}
+                icon={paymentsNav.icon}
+                title={paymentsNav.title}
+              />
+            </>
+          )}
         </div>
 
         <div className="flex flex-col gap-1">
-          <p className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-white/30">
+          <p className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--pg-muted)]/70">
             Account
           </p>
           {secondaryNav.map((item) => (
@@ -331,21 +378,25 @@ export function AppSidebar({ userId }: { userId: string }) {
       </nav>
 
       {/* Footer */}
-      <div className="border-t border-white/10 px-3 py-3">
-        <div className="flex items-center gap-2.5 rounded-lg px-3 py-2 mb-1">
-          <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/70">
-            <Store className="size-3.5" />
-          </div>
+      <div className="border-t border-black/[0.07] px-3 py-3">
+        <Link
+          href="/dashboard/settings"
+          title="Account settings"
+          className="mb-1 flex items-center gap-2.5 rounded-lg px-2 py-2 transition-colors hover:bg-black/[0.04]"
+        >
+          <UserAvatar user={user} />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[11px] text-white/40">Connected as</p>
-            <p className="truncate text-xs font-medium text-white/80">{userId}</p>
+            <p className="truncate text-[13px] font-semibold text-[var(--pg-ink)]">{user.name}</p>
+            {user.detail && (
+              <p className="truncate text-[11px] text-[var(--pg-muted)]">{user.detail}</p>
+            )}
           </div>
-        </div>
+        </Link>
 
         <form action={logout}>
           <button
             type="submit"
-            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-white/50 transition-colors hover:bg-white/8 hover:text-white/80"
+            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-[var(--pg-muted)] transition-colors hover:bg-red-500/[0.06] hover:text-red-600"
           >
             <LogOut className="size-4 shrink-0" />
             Sign out

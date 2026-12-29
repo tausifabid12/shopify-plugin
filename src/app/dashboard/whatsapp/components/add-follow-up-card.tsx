@@ -2,7 +2,7 @@ import { Plus } from "lucide-react"
 
 export function AddFollowUpCard({ onAdd }: { onAdd: () => void }) {
   return (
-    <div className="rounded-xl border border-dashed border-border bg-card px-5 py-5 shadow-[0_1px_3px_0_rgb(0,0,0,0.04)]">
+    <div className="rounded-[18px] border border-dashed border-emerald-500/25 bg-[#f7fbf9] px-5 py-5">
       <p className="text-sm font-medium text-foreground">Follow-up messages</p>
       <p className="mt-0.5 text-sm text-muted-foreground">
         Add a second or third message to nudge customers who haven&apos;t responded.
